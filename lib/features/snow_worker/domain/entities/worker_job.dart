@@ -34,7 +34,7 @@ class ClientInfo extends Equatable {
     this.phoneNumber,
   });
 
-  String get fullName => '$firstName $lastName';
+  String get fullName => '$firstName $lastName'.trim();
 
   @override
   List<Object?> get props => [id, firstName, lastName, phoneNumber];

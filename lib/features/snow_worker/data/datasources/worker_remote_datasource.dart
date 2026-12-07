@@ -64,12 +64,6 @@ abstract class WorkerRemoteDataSource {
     String? workerNotes,
   });
 
-  Future<void> addPhotoToJob({
-    required String jobId,
-    required String type,
-    required String photoUrl,
-  });
-
   Future<String> uploadJobPhoto({
     required String jobId,
     required String type,
@@ -530,27 +524,6 @@ class WorkerRemoteDataSourceImpl implements WorkerRemoteDataSource {
       throw _handleDioError(e);
     } catch (e) {
       throw ServerException(message: 'Erreur lors de la complétion du job: $e');
-    }
-  }
-
-  @override
-  Future<void> addPhotoToJob({
-    required String jobId,
-    required String type,
-    required String photoUrl,
-  }) async {
-    try {
-      await dio.post(
-        '/workers/jobs/$jobId/photos',
-        data: {
-          'type': type,
-          'photoUrl': photoUrl,
-        },
-      );
-    } on DioException catch (e) {
-      throw _handleDioError(e);
-    } catch (e) {
-      throw ServerException(message: 'Erreur lors de l\'ajout de la photo: $e');
     }
   }
 

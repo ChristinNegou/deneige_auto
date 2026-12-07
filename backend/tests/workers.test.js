@@ -592,3 +592,106 @@ describe('GET /api/workers/jobs/:id', () => {
     expect(denied.status).toBe(404);
   });
 });
+
+describe('worker rules: job limit, client privacy, proof photo', () => {
+  let app;
+  let worker;
+  let token;
+  let client;
+  let vehicle;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/api/workers', require('../routes/workers'));
+  });
+
+  beforeEach(async () => {
+    worker = await createTestWorker({ email: `wr${Date.now()}@example.com` });
+    token = generateAuthToken(worker);
+    client = await createTestUser({ email: `wc${Date.now()}@example.com`, phoneNumber: '+15145550000' });
+    vehicle = await createTestVehicle(client._id, { licensePlate: 'ABC123' });
+  });
+
+  it('keeps the simultaneous job limit between 1 and 5', async () => {
+    const put = (maxActiveJobs) => request(app)
+      .put('/api/workers/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ maxActiveJobs });
+
+    expect((await put(50)).status).toBe(400);
+    expect((await put(0)).status).toBe(400);
+    expect((await put('beaucoup')).status).toBe(400);
+    const ok = await put(4);
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.maxActiveJobs).toBe(4);
+  });
+
+  it('hides the client phone, last name and plate before the job is accepted', async () => {
+    await createTestReservation(client._id, vehicle._id, {
+      paymentStatus: 'paid',
+      departureTime: new Date(Date.now() + 3 * 60 * 60 * 1000),
+      deadlineTime: new Date(Date.now() + 150 * 60 * 1000),
+    });
+
+    const res = await request(app)
+      .get('/api/workers/available-jobs')
+      .query({ lat: 45.5017, lng: -73.5673, radiusKm: 50 })
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    const [job] = res.body.data;
+    expect(job.client.firstName).toBe(client.firstName);
+    expect(job.client.phoneNumber).toBeUndefined();
+    expect(job.client.lastName).toBe('');
+    expect(job.vehicle.licensePlate).toBeUndefined();
+  });
+
+  it('refuses the "after" photo before the work has started', async () => {
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'enRoute', workerId: worker._id, paymentStatus: 'paid',
+    });
+
+    const res = await request(app)
+      .post(`/api/workers/jobs/${job._id}/photos/upload`)
+      .set('Authorization', `Bearer ${token}`)
+      .field('type', 'after')
+      .attach('photo', Buffer.from('fake-image'), { filename: 'after.jpg', contentType: 'image/jpeg' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('JOB_NOT_STARTED');
+  });
+
+  it('no longer accepts a photo given as a bare URL', async () => {
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'inProgress', workerId: worker._id, paymentStatus: 'paid',
+    });
+
+    const res = await request(app)
+      .post(`/api/workers/jobs/${job._id}/photos`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ type: 'after', photoUrl: 'https://exemple.com/nimporte.jpg' });
+
+    expect(res.status).toBe(404);
+  });
+
+  it('only completes with an "after" photo taken since the work started', async () => {
+    const startedAt = new Date(Date.now() - 20 * 60 * 1000);
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'inProgress',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      startedAt,
+      photos: [{ url: 'https://res.cloudinary.com/old.jpg', type: 'after', uploadedAt: new Date(startedAt - 60 * 1000) }],
+    });
+
+    const res = await request(app)
+      .patch(`/api/workers/jobs/${job._id}/complete`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(400);
+    expect(res.body.requiresPhoto).toBe(true);
+    expect((await Reservation.findById(job._id)).status).toBe('inProgress');
+  });
+});

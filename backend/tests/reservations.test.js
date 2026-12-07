@@ -852,3 +852,56 @@ describe('client cancellation (PATCH cancel-by-client and legacy DELETE)', () =>
     expect((await Reservation.findById(job._id)).status).toBe('pending');
   });
 });
+
+describe('POST /api/reservations departure rules', () => {
+  let app;
+  let client;
+  let token;
+  let vehicle;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/api/reservations', require('../routes/reservations'));
+  });
+
+  beforeEach(async () => {
+    client = await createTestUser({ email: `dr${Date.now()}@example.com` });
+    token = generateAuthToken(client);
+    vehicle = await createTestVehicle(client._id);
+  });
+
+  const create = (departureInMinutes, extra = {}) => request(app)
+    .post('/api/reservations')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      vehicleId: vehicle._id.toString(),
+      customLocation: '456 Rue Test, Montreal',
+      departureTime: new Date(Date.now() + departureInMinutes * 60 * 1000).toISOString(),
+      totalPrice: 30,
+      paymentMethod: 'card',
+      latitude: 45.5017,
+      longitude: -73.5673,
+      ...extra,
+    });
+
+  it('sets the deadline 30 minutes before departure, whatever the app sent', async () => {
+    const res = await create(120, { deadlineTime: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
+
+    expect(res.status).toBe(201);
+    const saved = await Reservation.findById(res.body.reservation.id);
+    expect(saved.departureTime - saved.deadlineTime).toBe(30 * 60 * 1000);
+  });
+
+  it('refuses a departure too close for a worker to come', async () => {
+    const res = await create(40);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('DEPARTURE_TOO_SOON');
+    expect(await Reservation.countDocuments({ userId: client._id })).toBe(0);
+  });
+
+  it('refuses a departure more than 31 days ahead, or an invalid one', async () => {
+    expect((await create(32 * 24 * 60)).body.code).toBe('DEPARTURE_TOO_FAR');
+    expect((await create(0, { departureTime: 'demain' })).body.code).toBe('INVALID_DEPARTURE');
+  });
+});

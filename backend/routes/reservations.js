@@ -187,13 +187,20 @@ const failCreation = async (res, req, status, message, code) => {
     });
 };
 
+/** Voiture prete 30 min avant le depart (heure limite du deneigeur). */
+const READY_BEFORE_DEPARTURE_MINUTES = 30;
+/** Temps minimum laisse aux deneigeurs entre la reservation et l'heure limite. */
+const MIN_WORKER_LEAD_MINUTES = 15;
+/** Horizon de reservation de l'app (30 jours), plus une journee de marge. */
+const MAX_BOOKING_DAYS = 31;
+
 /**
  * POST /api/reservations
  * Crée une nouvelle réservation de déneigement avec localisation GPS obligatoire.
  * Gère les places de parking manuelles, personnalisées et par référence.
  * @param {string} req.body.vehicleId - ID du véhicule
  * @param {string} req.body.departureTime - Heure de départ (ISO 8601)
- * @param {string} req.body.deadlineTime - Heure limite (ISO 8601)
+ * L'heure limite est calculee par le serveur (30 min avant le depart).
  * @param {number} req.body.latitude - Latitude GPS (obligatoire)
  * @param {number} req.body.longitude - Longitude GPS (obligatoire)
  * @param {number} req.body.totalPrice - Prix total
@@ -207,7 +214,6 @@ router.post('/', protect, async (req, res) => {
             parkingSpotNumber, // ✅ Ajouté ici
             customLocation,
             departureTime,
-            deadlineTime,
             serviceOptions,
             snowDepthCm,
             totalPrice,
@@ -271,6 +277,25 @@ router.post('/', protect, async (req, res) => {
             return failCreation(res, req, 400, 'Véhicule introuvable.', 'VEHICLE_NOT_FOUND');
         }
 
+        // Horaire : l'heure limite (voiture prete) est toujours 30 min avant le
+        // depart, comme dans l'app. Le client choisit son depart au moins 1 h
+        // a l'avance ; la marge couvre le temps passe a payer.
+        const departure = new Date(departureTime);
+        const now = Date.now();
+        const deadline = new Date(departure.getTime() - READY_BEFORE_DEPARTURE_MINUTES * 60 * 1000);
+        if (Number.isNaN(departure.getTime())) {
+            return failCreation(res, req, 400, 'L’heure de départ est invalide.', 'INVALID_DEPARTURE');
+        }
+        if (deadline.getTime() < now + MIN_WORKER_LEAD_MINUTES * 60 * 1000) {
+            return failCreation(res, req, 400,
+                'L’heure de départ est trop proche pour qu’un déneigeur ait le temps de venir. Choisissez un départ plus tard.',
+                'DEPARTURE_TOO_SOON');
+        }
+        if (departure.getTime() > now + MAX_BOOKING_DAYS * 24 * 60 * 60 * 1000) {
+            return failCreation(res, req, 400,
+                `Le départ doit être dans les ${MAX_BOOKING_DAYS} prochains jours.`, 'DEPARTURE_TOO_FAR');
+        }
+
         // Le prix vient de l'application : on refuse un montant sous le plancher
         const parkingSpotDoc = finalParkingSpotId
             ? await ParkingSpot.findById(finalParkingSpotId).lean().catch(() => null)
@@ -307,8 +332,8 @@ router.post('/', protect, async (req, res) => {
             parkingSpot: finalParkingSpotId,
             parkingSpotNumber: finalParkingSpotNumber,
             customLocation: finalCustomLocation,
-            departureTime: new Date(departureTime),
-            deadlineTime: new Date(deadlineTime),
+            departureTime: departure,
+            deadlineTime: deadline,
             serviceOptions: serviceOptions || [],
             snowDepthCm,
             basePrice: totalPrice,
@@ -432,7 +457,6 @@ router.put('/:id', protect, async (req, res) => {
             parkingSpotId,
             parkingSpotNumber,
             departureTime,
-            deadlineTime,
             serviceOptions,
             latitude,
             longitude,
@@ -498,9 +522,8 @@ router.put('/:id', protect, async (req, res) => {
                 });
             }
             reservation.departureTime = departure;
-            reservation.deadlineTime = deadlineTime
-                ? new Date(deadlineTime)
-                : new Date(departure.getTime() - 30 * 60 * 1000);
+            // Toujours 30 min avant le depart, comme a la creation
+            reservation.deadlineTime = new Date(departure.getTime() - READY_BEFORE_DEPARTURE_MINUTES * 60 * 1000);
         }
 
         reservation.vehicle = next.vehicle._id;

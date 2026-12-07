@@ -89,13 +89,6 @@ abstract class WorkerRepository {
     required File photo,
   });
 
-  /// Add photo URL to job (after uploading to storage)
-  Future<Either<Failure, void>> addPhotoToJob({
-    required String jobId,
-    required String type,
-    required String photoUrl,
-  });
-
   /// Cancel a job with a valid reason
   Future<Either<Failure, WorkerCancellationResult>> cancelJob({
     required String jobId,
