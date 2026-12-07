@@ -56,6 +56,8 @@ async function payoutReservation(reservation, worker) {
     if (PAID_STATUSES.includes(payout.status) || ['reversed', 'cancelled'].includes(payout.status)) {
         return { status: 'already_done' };
     }
+    // Contestation de carte en cours : rien ne part avant sa conclusion
+    if (payout.status === 'held') return { status: 'held' };
     if (!worker) worker = await User.findById(reservation.workerId);
     if (!worker) return { status: 'no_worker' };
 

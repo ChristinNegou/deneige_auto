@@ -41,6 +41,7 @@ export const paymentStatus = (status?: string) =>
       refunded: { label: 'Remboursé', tone: 'neutral' },
       partially_refunded: { label: 'Remb. partiel', tone: 'info' },
       failed: { label: 'Échec', tone: 'danger' },
+      pending_refund: { label: 'Remboursement à refaire', tone: 'danger' },
     },
     status,
   );
@@ -145,6 +146,7 @@ export const payoutStatus: Record<string, string> = {
   failed: 'Échec',
   reversed: 'Repris (litige)',
   cancelled: 'Annulé (litige)',
+  held: 'Bloqué (contestation)',
 };
 
 export const disputeDecisions: Record<string, string> = {

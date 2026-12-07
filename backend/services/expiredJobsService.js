@@ -82,6 +82,12 @@ async function cancelExpiredJob(reservation) {
         return { action: 'waiting', minutesOverdue };
     }
 
+    // Travail commence : le deneigeur est (ou etait) sur place. On ne
+    // l'annule jamais d'office, un admin decide (terminer ou rembourser).
+    if (reservation.status === 'inProgress') {
+        return flagOverdueInProgressJob(reservation, minutesOverdue);
+    }
+
     console.log(`\n⏰ Annulation automatique du job ${reservation._id}`);
     console.log(`   Deadline: ${reservation.deadlineTime}`);
     console.log(`   Retard: ${minutesOverdue} minutes`);
@@ -99,11 +105,12 @@ async function cancelExpiredJob(reservation) {
             ? 'Annulation automatique - Aucun déneigeur n\'a accepté avant l\'heure limite'
             : `Annulation automatique - Job non complete ${minutesOverdue} minutes apres la deadline`;
 
-        // Marquer pour remboursement si paye (le remboursement réel sera fait après la sauvegarde)
+        // Marquer pour remboursement si paye (le remboursement réel sera fait après la sauvegarde).
+        // refundAmount n'est fixe qu'une fois Stripe d'accord : sinon l'admin
+        // ne pourrait plus relancer le remboursement (montant "deja rembourse").
         const needsRefund = reservation.paymentStatus === 'paid' && reservation.paymentIntentId;
         if (needsRefund) {
             reservation.paymentStatus = 'pending_refund';
-            reservation.refundAmount = reservation.totalPrice;
         }
 
         // Sauvegarder d'abord la reservation - POINT CRITIQUE
@@ -114,11 +121,15 @@ async function cancelExpiredJob(reservation) {
         if (needsRefund) {
             try {
                 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-                await stripe.refunds.create({
-                    payment_intent: reservation.paymentIntentId,
-                    amount: Math.round(reservation.totalPrice * 100),
-                });
+                await stripe.refunds.create(
+                    {
+                        payment_intent: reservation.paymentIntentId,
+                        amount: Math.round(reservation.totalPrice * 100),
+                    },
+                    { idempotencyKey: `expired_refund_${reservation._id}` },
+                );
                 reservation.paymentStatus = 'refunded';
+                reservation.refundAmount = reservation.totalPrice;
                 reservation.refundedAt = now;
                 await reservation.save();
                 console.log(`   ✅ Remboursement Stripe effectué pour ${reservation._id}`);
@@ -164,6 +175,52 @@ async function cancelExpiredJob(reservation) {
 
         return { action: 'error', error: saveError.message, reservationId: reservation._id };
     }
+}
+
+/**
+ * Travail commence mais pas termine longtemps apres l'heure limite : ni
+ * annulation, ni remboursement, ni penalite automatiques (le deneigeur a pu
+ * finir sans appuyer sur "Terminer"). On previent une seule fois le
+ * deneigeur et les admins ; l'admin termine ou rembourse la reservation.
+ * @returns {Promise<Object>} { action: 'flagged'|'waiting', ... }
+ */
+async function flagOverdueInProgressJob(reservation, minutesOverdue) {
+    // Une seule alerte, meme si deux taches tournent en meme temps
+    const claimed = await Reservation.findOneAndUpdate(
+        { _id: reservation._id, status: 'inProgress', 'dispatch.overdueFlaggedAt': null },
+        { $set: { 'dispatch.overdueFlaggedAt': new Date() } },
+    );
+    if (!claimed) return { action: 'waiting', minutesOverdue };
+
+    const ref = reservation._id.toString().slice(-6);
+    const workerId = reservation.workerId?._id || reservation.workerId;
+    const workerName = reservation.workerId?.firstName
+        ? `${reservation.workerId.firstName} ${reservation.workerId.lastName || ''}`.trim()
+        : 'le déneigeur';
+
+    if (workerId) {
+        await Notification.createNotification({
+            userId: workerId,
+            type: 'deadline_reminder',
+            title: 'Déneigement à terminer',
+            message: `Le déneigement #${ref} est toujours en cours ${minutesOverdue} minutes après l'heure limite. S'il est fini, ajoutez la photo et appuyez sur « Terminer » pour être payé.`,
+            reservationId: reservation._id,
+            priority: 'high',
+        }).catch((err) => console.error('   ⚠️ Rappel deneigeur non envoye:', err.message));
+    }
+
+    const admins = await User.find({ role: 'admin' }).select('_id').lean();
+    await Promise.all(admins.map((admin) => Notification.createNotification({
+        userId: admin._id,
+        type: 'systemNotification',
+        title: 'Déneigement en cours non terminé',
+        message: `La réservation #${ref} (${workerName}) est en cours depuis l'heure limite (+${minutesOverdue} min). À vérifier : terminer ou rembourser.`,
+        reservationId: reservation._id,
+        priority: 'high',
+    }).catch((err) => console.error('   ⚠️ Alerte admin non envoyee:', err.message))));
+
+    console.log(`   🚩 Job ${reservation._id} en cours apres l'heure limite : signale (pas annule)`);
+    return { action: 'flagged', minutesOverdue, reservationId: reservation._id };
 }
 
 // --- Pénalisation ---
@@ -393,6 +450,7 @@ async function processExpiredJobs() {
     const results = {
         expired: [],
         waiting: [],
+        flagged: [],
         reminders: 0,
         errors: [],
     };
@@ -414,6 +472,8 @@ async function processExpiredJobs() {
 
                 if (result.action === 'cancelled') {
                     results.expired.push(result);
+                } else if (result.action === 'flagged') {
+                    results.flagged.push(result);
                 } else {
                     results.waiting.push(result);
                 }
@@ -425,6 +485,7 @@ async function processExpiredJobs() {
 
         console.log('\n📊 Resultats:');
         console.log(`   - Jobs annules: ${results.expired.length}`);
+        console.log(`   - Jobs en cours signales a l'admin: ${results.flagged.length}`);
         console.log(`   - Jobs en attente (< ${CONFIG.AUTO_CANCEL_DELAY_MINUTES} min): ${results.waiting.length}`);
         console.log(`   - Rappels envoyes: ${results.reminders}`);
         console.log(`   - Erreurs: ${results.errors.length}`);

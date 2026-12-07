@@ -8,7 +8,7 @@ const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const Reservation = require('../models/Reservation');
-const { notifyNearbyWorkers } = require('../services/dispatchService');
+const { notifyNearbyWorkers, formatTime } = require('../services/dispatchService');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
@@ -871,19 +871,75 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
             ? `${reason || 'Autre raison'}: ${description}`
             : reason || reasonCode;
 
-        // Mettre à jour la réservation
-        reservation.status = 'cancelled';
-        reservation.cancelledAt = new Date();
-        reservation.cancelledBy = 'worker';
-        reservation.cancelReason = fullReason;
-        reservation.workerId = null; // Libérer la réservation pour un autre déneigeur
+        // Le client a paye : sa reservation ne doit pas disparaitre avec le
+        // deneigeur. S'il reste du temps avant l'heure limite, elle redevient
+        // ouverte pour un autre deneigeur ; sinon elle est annulee et remboursee.
+        const now = new Date();
+        const reopen = reservation.paymentStatus === 'paid'
+            && reservation.deadlineTime && reservation.deadlineTime > now;
 
-        // Réinitialiser pour permettre une nouvelle assignation
-        reservation.assignedAt = null;
-        reservation.workerEnRouteAt = null;
-        reservation.startedAt = null;
+        const update = reopen
+            ? {
+                $set: {
+                    status: 'pending',
+                    workerId: null,
+                    assignedAt: null,
+                    workerEnRouteAt: null,
+                    workerArrivedAt: null,
+                    startedAt: null,
+                    estimatedArrivalTime: null,
+                    // Nouvelle alerte au client si personne ne reprend la demande
+                    'dispatch.clientAlertedAt': null,
+                },
+                // Le deneigeur qui se desiste n'est pas re-sollicite
+                $addToSet: { 'dispatch.notifiedWorkers': worker._id },
+            }
+            : {
+                $set: {
+                    status: 'cancelled',
+                    cancelledAt: now,
+                    cancelledBy: 'worker',
+                    cancelReason: fullReason,
+                    workerId: null,
+                },
+            };
 
-        await reservation.save();
+        // Conditionnel : si le client vient d'annuler, on ne l'ecrase pas
+        const updated = await Reservation.findOneAndUpdate(
+            { _id: reservation._id, workerId: req.user.id, status: reservation.status },
+            update,
+            { new: true },
+        );
+        if (!updated) {
+            return res.status(409).json({
+                success: false,
+                message: 'Cette réservation vient de changer. Rafraîchissez vos travaux.',
+            });
+        }
+
+        // Annulee pour de bon : remboursement complet du client
+        let refunded = false;
+        if (!reopen && updated.paymentStatus === 'paid' && updated.paymentIntentId) {
+            try {
+                await stripe.refunds.create(
+                    {
+                        payment_intent: updated.paymentIntentId,
+                        amount: Math.round(updated.totalPrice * 100),
+                        reason: 'requested_by_customer',
+                    },
+                    { idempotencyKey: `worker_cancel_refund_${updated._id}` },
+                );
+                updated.paymentStatus = 'refunded';
+                updated.refundAmount = updated.totalPrice;
+                updated.refundedAt = new Date();
+                refunded = true;
+            } catch (refundError) {
+                console.error('❌ Remboursement après annulation du déneigeur:', refundError.message);
+                // L'admin le relance depuis le site (statut "Remboursement à refaire")
+                updated.paymentStatus = 'pending_refund';
+            }
+            await updated.save();
+        }
 
         // Mettre à jour le profil du déneigeur
         worker.workerProfile.totalCancellations = (worker.workerProfile.totalCancellations || 0) + 1;
@@ -927,11 +983,27 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
 
         await worker.save();
 
-        // Notifier le client
-        await Notification.notifyReservationCancelled(
-            reservation,
-            `Annulée par le déneigeur: ${fullReason}`
-        );
+        // Notifier le client (sans faire echouer l'annulation deja enregistree)
+        if (reopen) {
+            await safeNotify(() => Notification.createNotification({
+                userId: updated.userId,
+                type: 'searchingWorker',
+                title: 'Votre déneigeur a dû se désister',
+                message: `Nous cherchons un autre déneigeur pour votre réservation. Si personne ne l’accepte avant ${formatTime(updated.deadlineTime)}, elle sera annulée et remboursée en entier.`,
+                reservationId: updated._id,
+                priority: 'high',
+            }), 'cancelByWorker:client');
+            // Proposer la demande aux autres deneigeurs proches
+            notifyNearbyWorkers(updated).catch((err) =>
+                console.error('⚠️ Relance des déneigeurs échouée:', err.message));
+        } else {
+            await safeNotify(() => Notification.notifyReservationCancelled(
+                updated,
+                refunded
+                    ? 'Votre déneigeur a dû annuler et il est trop tard pour en trouver un autre. Votre paiement a été remboursé en entier.'
+                    : 'Votre déneigeur a dû annuler et il est trop tard pour en trouver un autre. Votre remboursement complet est en cours.',
+            ), 'cancelByWorker:client');
+        }
 
         // Notifier le déneigeur de la conséquence
         if (consequence) {
@@ -948,10 +1020,11 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
             success: true,
             message: 'Réservation annulée. Vous ne serez pas payé pour cette tâche.',
             reservation: {
-                id: reservation._id,
-                status: reservation.status,
-                cancelledAt: reservation.cancelledAt,
-                cancelReason: reservation.cancelReason,
+                id: updated._id,
+                // pending : reproposee a d'autres deneigeurs ; cancelled : remboursee
+                status: updated.status,
+                cancelledAt: updated.cancelledAt,
+                cancelReason: fullReason,
             },
             consequence,
             stats: {

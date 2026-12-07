@@ -379,8 +379,8 @@ async function handleDisputeCreated(dispute) {
     reservation.disputeReason = dispute.reason;
     await reservation.save();
 
-    // Bloquer le payout si pas encore effectué
-    if (reservation.payout?.status === 'pending') {
+    // Bloquer le payout si pas encore effectué (quel que soit le motif de l'attente)
+    if (['pending', 'pending_account', 'pending_payment', 'failed'].includes(reservation.payout?.status)) {
         reservation.payout.status = 'held';
         reservation.payout.holdReason = 'dispute';
         await reservation.save();
@@ -410,15 +410,17 @@ async function handleDisputeClosed(dispute) {
     if (!reservation) return;
 
     reservation.disputeStatus = dispute.status;
+    let releasePayout = false;
 
     // Si le dispute est gagné (en faveur du marchand)
     if (dispute.status === 'won') {
         reservation.isDisputed = false;
 
-        // Débloquer le payout si applicable
+        // Débloquer le payout si applicable (versé juste après l'enregistrement)
         if (reservation.payout?.status === 'held') {
             reservation.payout.status = 'pending';
             reservation.payout.holdReason = null;
+            releasePayout = reservation.status === 'completed';
         }
 
         // Notifier le worker
@@ -453,6 +455,11 @@ async function handleDisputeClosed(dispute) {
     }
 
     await reservation.save();
+
+    if (releasePayout) {
+        const result = await processWorkerPayout(reservation);
+        console.log(`💰 Payout released after won dispute: ${result.transferId || result.error}`);
+    }
 }
 
 // --- Gestionnaires d'événements de remboursement ---

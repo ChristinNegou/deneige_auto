@@ -140,7 +140,8 @@ const reservationSchema = new mongoose.Schema({
     },
     paymentStatus: {
         type: String,
-        enum: ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'],
+        // pending_refund : annulee, remboursement Stripe a refaire (echec)
+        enum: ['pending', 'paid', 'failed', 'pending_refund', 'refunded', 'partially_refunded'],
         default: 'pending',
     },
     paymentIntentId: {
@@ -248,8 +249,9 @@ const reservationSchema = new mongoose.Schema({
     payout: {
         status: {
             type: String,
-            // reversed : part reprise apres un litige ; cancelled : plus rien a verser
-            enum: ['pending', 'pending_account', 'pending_payment', 'processing', 'completed', 'paid', 'failed', 'reversed', 'cancelled'],
+            // reversed : part reprise apres un litige ; cancelled : plus rien a verser ;
+            // held : bloque par une contestation de carte (Stripe)
+            enum: ['pending', 'pending_account', 'pending_payment', 'processing', 'completed', 'paid', 'failed', 'reversed', 'cancelled', 'held'],
             default: 'pending',
         },
         workerAmount: {
@@ -344,6 +346,9 @@ const reservationSchema = new mongoose.Schema({
     dispatch: {
         notifiedWorkers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
         clientAlertedAt: { type: Date, default: null },
+        // Travail commence mais pas termine apres l'heure limite : signale
+        // une seule fois au deneigeur et aux admins (jamais annule d'office)
+        overdueFlaggedAt: { type: Date, default: null },
     },
 
     // Worker tracking timestamps

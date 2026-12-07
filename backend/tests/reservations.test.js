@@ -661,3 +661,100 @@ describe('Reservation Routes', () => {
     });
   });
 });
+
+describe('PATCH /api/reservations/:id/cancel-by-worker', () => {
+  const Notification = require('../models/Notification');
+  const stripe = require('stripe')();
+  let app;
+  let client;
+  let vehicle;
+  let worker;
+  let workerToken;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/api/reservations', require('../routes/reservations'));
+  });
+
+  beforeEach(async () => {
+    client = await createTestUser({ email: `client${Date.now()}@example.com` });
+    vehicle = await createTestVehicle(client._id);
+    worker = await createTestWorker({ email: `worker${Date.now()}@example.com` });
+    workerToken = generateAuthToken(worker);
+    stripe.refunds.create.mockClear();
+  });
+
+  const cancel = (id) => request(app)
+    .patch(`/api/reservations/${id}/cancel-by-worker`)
+    .set('Authorization', `Bearer ${workerToken}`)
+    .send({ reasonCode: 'vehicle_breakdown', reason: 'Panne' });
+
+  it('reopens a paid job for another worker while there is still time', async () => {
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'enRoute',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      paymentIntentId: 'pi_reopen',
+      assignedAt: new Date(),
+      workerEnRouteAt: new Date(),
+    });
+
+    const res = await cancel(job._id);
+
+    expect(res.status).toBe(200);
+    expect(res.body.reservation.status).toBe('pending');
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('pending');
+    expect(after.workerId).toBeNull();
+    expect(after.workerEnRouteAt).toBeNull();
+    expect(after.paymentStatus).toBe('paid');
+    expect(after.dispatch.notifiedWorkers.map(String)).toContain(String(worker._id));
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    // Le client sait qu'on cherche un autre deneigeur
+    expect(await Notification.countDocuments({ userId: client._id, type: 'searchingWorker' })).toBe(1);
+  });
+
+  it('cancels and refunds the client in full when the deadline has passed', async () => {
+    stripe.refunds.create.mockResolvedValueOnce({ id: 're_worker', status: 'succeeded' });
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'assigned',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      paymentIntentId: 'pi_late',
+      totalPrice: 28.75,
+      departureTime: new Date(Date.now() + 10 * 60 * 1000),
+      deadlineTime: new Date(Date.now() - 20 * 60 * 1000),
+    });
+
+    const res = await cancel(job._id);
+
+    expect(res.status).toBe(200);
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.cancelledBy).toBe('worker');
+    expect(after.paymentStatus).toBe('refunded');
+    expect(after.refundAmount).toBe(28.75);
+    expect(stripe.refunds.create).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_intent: 'pi_late', amount: 2875 }),
+      { idempotencyKey: `worker_cancel_refund_${job._id}` },
+    );
+  });
+
+  it('leaves a failed refund for the admin to retry', async () => {
+    stripe.refunds.create.mockRejectedValueOnce(new Error('Stripe indisponible'));
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'assigned',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      paymentIntentId: 'pi_late_fail',
+      deadlineTime: new Date(Date.now() - 5 * 60 * 1000),
+    });
+
+    await cancel(job._id);
+
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.paymentStatus).toBe('pending_refund');
+  });
+});
