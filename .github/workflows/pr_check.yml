@@ -94,6 +94,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [flutter_check, backend_check]
     if: always()
+    permissions:
+      issues: write
+      pull-requests: write
 
     steps:
       - name: Comment on PR
