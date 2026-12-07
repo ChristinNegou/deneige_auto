@@ -7,23 +7,35 @@
 
 module.exports = {
     // ============== FRAIS DE PLATEFORME ==============
+    // Commission sur le prix du SERVICE (hors taxes, hors frais de service et
+    // d'assurance) : les taxes vont a l'Etat, les frais a la plateforme.
     PLATFORM_FEE_PERCENT: 0.25, // 25% commission plateforme
-    WORKER_PERCENT: 0.75, // 75% pour le déneigeur
+    WORKER_PERCENT: 0.75, // 75% du prix du service pour le déneigeur
 
     // ============== POLITIQUE D'ANNULATION ==============
     CANCELLATION_POLICY: {
-        // Fenêtre de temps pour annulation gratuite (en minutes avant départ)
-        FREE_CANCELLATION_WINDOW_MINUTES: 60,
         // Frais si déneigeur en route
         EN_ROUTE_FEE_PERCENT: 50,
         // Frais si travail commencé
         IN_PROGRESS_FEE_PERCENT: 100,
-        // Frais minimum en cents
-        MIN_CANCELLATION_FEE_CENTS: 500,
-        // Seuils pour déneigeurs
-        WARNING_THRESHOLD: 2,        // Nombre d'annulations avant avertissement
-        SUSPENSION_THRESHOLD: 5,     // Nombre d'annulations avant suspension
-        SUSPENSION_DAYS: 7,          // Durée de suspension en jours
+    },
+
+    // ============== FIABILITE DES DENEIGEURS ==============
+    // Points par defaillance, comptes sur 30 jours glissants
+    // (services/workerReliabilityService.js)
+    RELIABILITY: {
+        WINDOW_DAYS: 30,
+        POINTS: {
+            cancel_before_route: 1, // annule un travail accepte, avant d'etre en route
+            cancel_en_route: 2,     // annule en route ou pendant le travail
+            expired: 3,             // travail accepte jamais effectue
+        },
+        WARNING_POINTS: 3,
+        SUSPENSION_POINTS: 6,
+        SUSPENSION_DAYS: 7,
+        // Seconde suspension en moins de 90 jours : plus longue
+        REPEAT_WINDOW_DAYS: 90,
+        REPEAT_SUSPENSION_DAYS: 30,
     },
 
     // ============== UPLOAD DE FICHIERS ==============
@@ -82,6 +94,15 @@ module.exports = {
         PARKING_FACTORS: { outdoor: 1.0, ground: 1.0, covered: 0.85, underground: 0.6 },
         // Taxe la plus basse au Canada (TPS seule) : sert de plancher
         MIN_TAX_RATE: 0.05,
+        // Taxes de vente totales par province (TPS + TVP/TVQ, ou TVH), comme
+        // lib/core/services/tax_service.dart. Servent a separer, dans le prix
+        // paye, les taxes (reversees a l'Etat) du prix du service.
+        TAX_RATES: {
+            QC: 0.14975, ON: 0.13, NB: 0.15, NL: 0.15, NS: 0.14, PE: 0.15,
+            BC: 0.12, SK: 0.11, MB: 0.12, AB: 0.05, NT: 0.05, NU: 0.05, YT: 0.05,
+        },
+        // Province par defaut (zone de service : Trois-Rivieres)
+        DEFAULT_PROVINCE: 'QC',
         // Pourboire minimum
         MIN_TIP_CAD: 1,
     },

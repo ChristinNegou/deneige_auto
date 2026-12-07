@@ -3,7 +3,7 @@ const User = require('../models/User');
 const Reservation = require('../models/Reservation');
 const Notification = require('../models/Notification');
 const Transaction = require('../models/Transaction');
-const { PLATFORM_FEE_PERCENT, WORKER_PERCENT } = require('../config/constants');
+const { workerShareOf } = require('../services/pricingService');
 
 // Get payment methods from Stripe Customer
 exports.getPaymentMethods = async (req, res) => {
@@ -140,7 +140,7 @@ exports.getPendingPayouts = async (req, res) => {
       reservationId: r._id,
       client: `${r.userId.firstName} ${r.userId.lastName}`,
       totalPrice: r.totalPrice,
-      expectedAmount: r.totalPrice * (1 - PLATFORM_FEE_PERCENT),
+      expectedAmount: workerShareOf(r),
       completedAt: r.completedAt,
       status: r.payout?.status || 'pending',
     }));

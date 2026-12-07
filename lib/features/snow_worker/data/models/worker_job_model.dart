@@ -127,6 +127,7 @@ class WorkerJobModel extends WorkerJob {
     super.deadlineTime,
     required super.serviceOptions,
     required super.totalPrice,
+    super.serviceSubtotal,
     required super.isPriority,
     super.snowDepthCm,
     super.clientNotes,
@@ -247,6 +248,9 @@ class WorkerJobModel extends WorkerJob {
           TimeUtils.parseUtcToLocalOrNull(json['deadlineTime'] as String?),
       serviceOptions: serviceOptions,
       totalPrice: (json['totalPrice'] as num?)?.toDouble() ?? 0,
+      serviceSubtotal: json['pricing'] is Map
+          ? ((json['pricing'] as Map)['subtotal'] as num?)?.toDouble()
+          : null,
       isPriority: json['isPriority'] ?? false,
       snowDepthCm: json['snowDepthCm'] as int?,
       clientNotes: json['notes'],
@@ -276,6 +280,7 @@ class WorkerJobModel extends WorkerJob {
       'deadlineTime': deadlineTime?.toIso8601String(),
       'serviceOptions': serviceOptions.map((o) => o.name).toList(),
       'totalPrice': totalPrice,
+      if (serviceSubtotal != null) 'pricing': {'subtotal': serviceSubtotal},
       'isPriority': isPriority,
       'snowDepthCm': snowDepthCm,
       'notes': clientNotes,

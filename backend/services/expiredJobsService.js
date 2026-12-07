@@ -9,6 +9,8 @@ const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { sendPushNotification } = require('./firebaseService');
 const { alertUnassignedReservations } = require('./dispatchService');
+const { recordIncident } = require('./workerReliabilityService');
+const { RELIABILITY } = require('../config/constants');
 
 // --- Configuration ---
 
@@ -18,8 +20,6 @@ const CONFIG = {
     AUTO_CANCEL_DELAY_MINUTES: 30,
     // Delai pour envoyer un rappel au worker avant deadline
     REMINDER_BEFORE_DEADLINE_MINUTES: 15,
-    // Penalite pour le worker (nombre de warnings avant suspension)
-    MAX_WARNINGS_BEFORE_SUSPENSION: 3,
 };
 
 // --- Détection des jobs expirés ---
@@ -228,52 +228,18 @@ async function flagOverdueInProgressJob(reservation, minutesOverdue) {
 // --- Pénalisation ---
 
 /**
- * Pénalise le déneigeur pour un job non complété : avertissement, historique, et suspension
- * automatique après 3 avertissements.
- * @param {ObjectId} workerId - Identifiant du déneigeur
+ * Travail accepte jamais effectue : 3 points de fiabilite (meme regle que
+ * les annulations, voir workerReliabilityService).
+ * @param {ObjectId|Object} workerId - Identifiant (ou deneigeur peuple)
  * @param {Document} reservation - La réservation expirée
  */
 async function penalizeWorker(workerId, reservation) {
     try {
-        const worker = await User.findById(workerId);
-        if (!worker || !worker.workerProfile) return;
-
-        // Incrementer le compteur d'avertissements
-        worker.workerProfile.warningCount = (worker.workerProfile.warningCount || 0) + 1;
-        worker.workerProfile.totalCancellations = (worker.workerProfile.totalCancellations || 0) + 1;
-
-        // Ajouter a l'historique des annulations
-        if (!worker.workerProfile.cancellationHistory) {
-            worker.workerProfile.cancellationHistory = [];
-        }
-        worker.workerProfile.cancellationHistory.push({
+        await recordIncident(workerId?._id || workerId, {
+            kind: 'expired',
             reservationId: reservation._id,
-            reason: 'expired',
-            date: new Date(),
+            reason: 'Travail non effectué avant l’heure limite',
         });
-
-        // Suspendre si trop d'avertissements
-        if (worker.workerProfile.warningCount >= CONFIG.MAX_WARNINGS_BEFORE_SUSPENSION) {
-            worker.workerProfile.isSuspended = true;
-            // Hors ligne tout de suite : plus aucun travail propose ni accepte
-            worker.workerProfile.isAvailable = false;
-            worker.workerProfile.suspendedAt = new Date();
-            worker.workerProfile.suspensionReason = `Suspension automatique - ${worker.workerProfile.warningCount} jobs non completes`;
-
-            console.log(`   ⚠️ Worker ${worker.email} suspendu (${worker.workerProfile.warningCount} avertissements)`);
-
-            // Notifier le worker de sa suspension
-            await Notification.create({
-                userId: worker._id,
-                type: 'systemNotification',
-                title: '🚫 Compte déneigeur suspendu',
-                message: `Votre compte déneigeur a été temporairement suspendu suite à ${worker.workerProfile.warningCount} jobs non complétés dans les délais. Cette suspension restera en vigueur jusqu'à examen par notre équipe. Pour rétablir votre compte, veuillez contacter le support en expliquant les circonstances.`,
-            });
-        }
-
-        await worker.save();
-        console.log(`   ⚠️ Worker ${worker.email} penalise (warning ${worker.workerProfile.warningCount})`);
-
     } catch (error) {
         console.error('Erreur penalisation worker:', error);
     }
@@ -325,7 +291,7 @@ async function notifyClientJobExpired(reservation) {
 }
 
 /**
- * Notifie le déneigeur que le job a été annulé et qu'un avertissement a été ajouté.
+ * Notifie le déneigeur que le job a été annulé et que des points de fiabilité sont comptés.
  * @param {Document} reservation - La réservation annulée (peuplée avec workerId)
  */
 async function notifyWorkerJobExpired(reservation) {
@@ -341,7 +307,7 @@ async function notifyWorkerJobExpired(reservation) {
             userId: worker._id,
             type: 'systemNotification',
             title: '⚠️ Job annulé - Délai dépassé',
-            message: `Le job pour ${vehicleName} de ${clientName} (réf: #${reservation._id.toString().slice(-6)}) a été annulé car il n'a pas été complété avant la deadline. Un avertissement a été ajouté à votre compte. Rappel: 3 avertissements entraînent une suspension temporaire.`,
+            message: `Le job pour ${vehicleName} de ${clientName} (réf: #${reservation._id.toString().slice(-6)}) a été annulé car il n'a pas été fait avant l'heure limite. Le client est remboursé et ${RELIABILITY.POINTS.expired} points de fiabilité sont comptés (à ${RELIABILITY.SUSPENSION_POINTS} points sur ${RELIABILITY.WINDOW_DAYS} jours, suspension de ${RELIABILITY.SUSPENSION_DAYS} jours).`,
             metadata: {
                 reservationId: reservation._id,
                 reason: 'expired',
@@ -353,7 +319,7 @@ async function notifyWorkerJobExpired(reservation) {
             await sendPushNotification(
                 worker.fcmToken,
                 '⚠️ Job annulé - Avertissement',
-                `Le job #${reservation._id.toString().slice(-6)} a été annulé (délai dépassé). Un avertissement a été ajouté à votre compte.`,
+                `Le job #${reservation._id.toString().slice(-6)} a été annulé (délai dépassé) : ${RELIABILITY.POINTS.expired} points de fiabilité.`,
                 { reservationId: reservation._id.toString(), type: 'job_expired_warning' }
             );
         }
@@ -400,7 +366,7 @@ async function sendDeadlineReminders() {
             type: 'deadline_reminder',
             reservationId: job._id,
             title: `⏰ ${minutesLeft} min restantes - Action requise`,
-            message: `Il vous reste ${minutesLeft} minutes pour compléter le déneigement de ${vehicleName} pour ${clientName}. Passé ce délai, le job sera automatiquement annulé et un avertissement sera ajouté à votre compte.`,
+            message: `Il vous reste ${minutesLeft} minutes pour compléter le déneigement de ${vehicleName} pour ${clientName}. Sans début du travail, le job sera annulé et ${RELIABILITY.POINTS.expired} points de fiabilité seront comptés.`,
             metadata: {
                 reservationId: job._id,
                 type: 'deadline_reminder',
@@ -427,7 +393,7 @@ async function sendDeadlineReminders() {
             return sendPushNotification(
                 worker.fcmToken,
                 `⏰ ${minutesLeft} min restantes!`,
-                `Terminez le job de ${clientName} rapidement pour éviter l'annulation automatique et un avertissement.`,
+                `Terminez le job de ${clientName} rapidement pour éviter l'annulation automatique et des points de fiabilité.`,
                 { reservationId: job._id.toString(), type: 'deadline_reminder', urgent: true }
             ).catch(err => {
                 console.error(`Push notification error for ${worker.email}:`, err.message);

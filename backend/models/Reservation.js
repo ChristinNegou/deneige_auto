@@ -144,6 +144,16 @@ const reservationSchema = new mongoose.Schema({
         enum: ['pending', 'paid', 'failed', 'pending_refund', 'refunded', 'partially_refunded'],
         default: 'pending',
     },
+    // Decomposition du prix paye (calculee par le serveur a la creation).
+    // Absente des anciennes reservations : leur part reste 75 % du total.
+    pricing: {
+        subtotal: { type: Number, default: null },     // prix du service, partage 75/25
+        serviceFee: { type: Number, default: null },   // plateforme
+        insuranceFee: { type: Number, default: null }, // plateforme
+        taxAmount: { type: Number, default: null },    // reversee a l'Etat
+        taxRate: { type: Number, default: null },
+        provinceCode: { type: String, default: null },
+    },
     paymentIntentId: {
         type: String,
         default: null,
@@ -584,28 +594,6 @@ const reservationSchema = new mongoose.Schema({
             default: false,
         },
         reasoning: String,
-    },
-
-    // Pricing dynamique IA
-    pricing: {
-        basePrice: Number,
-        snowMultiplier: Number,
-        urgencyMultiplier: Number,
-        demandMultiplier: Number,
-        locationMultiplier: Number,
-        calculatedPrice: Number,
-        suggestedPrice: Number,
-        priceRange: {
-            min: Number,
-            max: Number,
-        },
-        reasoning: String,
-        clientAcceptedPrice: Number,
-        adjustments: [{
-            type: { type: String },
-            amount: Number,
-            reason: String,
-        }],
     },
 }, {
     timestamps: true,

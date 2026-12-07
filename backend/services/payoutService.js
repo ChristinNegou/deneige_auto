@@ -1,11 +1,11 @@
 /**
  * Versements aux deneigeurs : une seule regle pour tout le serveur.
  *
- * - Part du deneigeur pour un deneigement : WORKER_PERCENT (75 %) du prix,
- *   SANS le pourboire. Versee une seule fois (cle Stripe `payout_job_<id>`).
+ * - Part du deneigeur pour un deneigement : WORKER_PERCENT (75 %) du prix
+ *   du service (hors taxes et frais, voir pricingService), SANS le pourboire. Versee une seule fois (cle Stripe `payout_job_<id>`).
  * - Pourboire : 100 % au deneigeur, verse a part (cle `tip_job_<id>`), une
  *   fois paye par le client.
- * - Litige perdu par le deneigeur : sa part du montant rembourse est reprise
+ * - Litige perdu par le deneigeur : sa part, au prorata du remboursement, est reprise
  *   (annulation du virement Stripe, ou versement en attente reduit).
  *
  * Compteurs du profil : totalEarnings = parts + pourboires gagnes,
@@ -17,12 +17,9 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const User = require('../models/User');
 const Transaction = require('../models/Transaction');
 const Notification = require('../models/Notification');
-const { WORKER_PERCENT, PLATFORM_FEE_PERCENT } = require('../config/constants');
+const { workerShareOf, platformFeeOf } = require('./pricingService');
 
 const round2 = (n) => Math.round((n || 0) * 100) / 100;
-
-/** Part du deneigeur pour un prix donne (hors pourboire). */
-const workerShareOf = (totalPrice) => round2((totalPrice || 0) * WORKER_PERCENT);
 
 /**
  * Paiement Stripe (charge) du client derriere un PaymentIntent. Le virement
@@ -61,9 +58,9 @@ async function payoutReservation(reservation, worker) {
     if (!worker) worker = await User.findById(reservation.workerId);
     if (!worker) return { status: 'no_worker' };
 
-    const share = workerShareOf(reservation.totalPrice);
+    const share = workerShareOf(reservation);
     reservation.payout.workerAmount = share;
-    reservation.payout.platformFee = round2((reservation.totalPrice || 0) * PLATFORM_FEE_PERCENT);
+    reservation.payout.platformFee = platformFeeOf(reservation);
 
     if (!worker.workerProfile?.stripeConnectId) {
         reservation.payout.status = 'pending_account';
@@ -198,13 +195,17 @@ async function payoutTip(reservation, worker) {
  */
 async function recoverWorkerShare(reservation, refundAmount, reason) {
     const payout = reservation.payout || {};
-    const attributed = payout.workerAmount || workerShareOf(reservation.totalPrice);
+    const attributed = payout.workerAmount || workerShareOf(reservation);
     const alreadyRecovered = payout.reversedAmount || 0;
     const transferred = PAID_STATUSES.includes(payout.status) || (payout.status === 'reversed' && payout.stripeTransferId);
     // Deja verse : workerAmount reste le montant vire, on deduit ce qui a ete
     // repris. Pas encore verse : workerAmount est deja reduit a chaque reprise.
     const remaining = transferred ? attributed - alreadyRecovered : attributed;
-    const toRecover = round2(Math.min(round2(refundAmount * WORKER_PERCENT), remaining));
+    // Au prorata : rembourser 40 % du prix reprend 40 % de sa part (les taxes
+    // et frais rembourses ne lui avaient jamais ete verses)
+    const fullShare = workerShareOf(reservation);
+    const ratio = reservation.totalPrice > 0 ? Math.min(1, refundAmount / reservation.totalPrice) : 1;
+    const toRecover = round2(Math.min(round2(fullShare * ratio), remaining));
     if (toRecover <= 0) return { recovered: 0 };
 
     let method;

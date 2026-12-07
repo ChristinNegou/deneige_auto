@@ -206,6 +206,10 @@ class WorkerJob extends Equatable {
   final DateTime? deadlineTime;
   final List<ServiceOption> serviceOptions;
   final double totalPrice;
+
+  /// Prix du service, hors taxes et frais (base de la part du deneigeur).
+  /// Absent pour les anciennes reservations.
+  final double? serviceSubtotal;
   final bool isPriority;
   final int? snowDepthCm;
   final String? clientNotes;
@@ -235,6 +239,7 @@ class WorkerJob extends Equatable {
     this.deadlineTime,
     required this.serviceOptions,
     required this.totalPrice,
+    this.serviceSubtotal,
     required this.isPriority,
     this.snowDepthCm,
     this.clientNotes,
@@ -253,9 +258,11 @@ class WorkerJob extends Equatable {
     this.workerHasEquipment = true,
   });
 
-  /// Ce que le deneigeur gagne pour ce travail (prix moins la commission),
-  /// hors pourboire.
-  double get workerEarnings => totalPrice * AppConfig.workerShare;
+  /// Ce que le deneigeur gagne pour ce travail, hors pourboire : sa part du
+  /// prix du service (les taxes vont a l'Etat, les frais a la plateforme).
+  /// Anciennes reservations : part du total, comme le serveur.
+  double get workerEarnings =>
+      (serviceSubtotal ?? totalPrice) * AppConfig.workerShare;
 
   /// Returns the display address (parking spot number, custom location, or location address)
   String get displayAddress {
@@ -322,6 +329,7 @@ class WorkerJob extends Equatable {
     DateTime? deadlineTime,
     List<ServiceOption>? serviceOptions,
     double? totalPrice,
+    double? serviceSubtotal,
     bool? isPriority,
     int? snowDepthCm,
     String? clientNotes,
@@ -351,6 +359,7 @@ class WorkerJob extends Equatable {
       deadlineTime: deadlineTime ?? this.deadlineTime,
       serviceOptions: serviceOptions ?? this.serviceOptions,
       totalPrice: totalPrice ?? this.totalPrice,
+      serviceSubtotal: serviceSubtotal ?? this.serviceSubtotal,
       isPriority: isPriority ?? this.isPriority,
       snowDepthCm: snowDepthCm ?? this.snowDepthCm,
       clientNotes: clientNotes ?? this.clientNotes,

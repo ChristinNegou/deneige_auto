@@ -13,7 +13,7 @@ const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { uploadFromBuffer, uploadPrivateFromBuffer } = require('../config/cloudinary');
-const { WORKER_PERCENT, FILE_UPLOAD, GEOLOCATION } = require('../config/constants');
+const { FILE_UPLOAD, GEOLOCATION } = require('../config/constants');
 const { logError, safeNotify } = require('../utils/errorHandler');
 const { locationLimiter, uploadLimiter } = require('../middleware/rateLimiter');
 const smartNotifications = require('../services/smartNotificationService');
@@ -24,7 +24,8 @@ const {
     openJobQuery,
     workerHasRequiredEquipment,
 } = require('../services/dispatchService');
-const { payoutReservation, workerShareOf } = require('../services/payoutService');
+const { payoutReservation } = require('../services/payoutService');
+const { workerShareOf, workerShareExpr } = require('../services/pricingService');
 const identityVerificationService = require('../services/identityVerificationService');
 
 // Configure multer with memory storage for Cloudinary uploads
@@ -308,6 +309,8 @@ router.get('/available-jobs', protect, authorize('snowWorker'), verificationRequ
             serviceOptions: r.serviceOptions,
             snowDepthCm: r.snowDepthCm,
             totalPrice: r.totalPrice,
+            // Prix du service : base de la part du deneigeur affichee par l'app
+            pricing: r.pricing?.subtotal != null ? { subtotal: r.pricing.subtotal } : undefined,
             isPriority: r.isPriority,
             notes: r.notes,
             location: r.location,
@@ -448,7 +451,7 @@ const STATS_TIMEZONE = 'America/Toronto';
  * Part du deneigeur pour un travail termine : le prix moins la commission,
  * comme au moment du versement. Les pourboires sont comptes a part.
  */
-const workerPayExpr = { $multiply: [{ $ifNull: ['$totalPrice', 0] }, WORKER_PERCENT] };
+const workerPayExpr = workerShareExpr;
 
 /** Debut du jour (heure du Quebec) il y a `daysAgo` jours, en Date UTC. */
 const startOfLocalDay = (daysAgo = 0) => {
@@ -1089,7 +1092,7 @@ router.patch('/jobs/:id/complete', protect, authorize('snowWorker'), async (req,
         await User.findByIdAndUpdate(req.user.id, {
             $inc: {
                 'workerProfile.totalJobsCompleted': 1,
-                'workerProfile.totalEarnings': workerShareOf(reservation.totalPrice),
+                'workerProfile.totalEarnings': workerShareOf(reservation),
             },
         });
 

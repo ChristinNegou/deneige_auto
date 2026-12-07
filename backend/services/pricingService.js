@@ -6,7 +6,9 @@
  * minimum possible pour ce service, afin qu'un client ne puisse pas fixer
  * lui-meme un prix derisoire.
  */
-const { PRICING } = require('../config/constants');
+const { PRICING, WORKER_PERCENT } = require('../config/constants');
+
+const round2 = (n) => Math.round((n || 0) * 100) / 100;
 
 /** Facteur le plus bas connu : pour un type inconnu, on reste prudent. */
 const LOWEST_VEHICLE_FACTOR = 0.7;
@@ -36,4 +38,63 @@ const minimumTotal = ({ vehicleType, parkingLevel, snowDepthCm, serviceOptions =
     return Math.floor(withMinTax * 100) / 100;
 };
 
-module.exports = { minimumTotal };
+/**
+ * Decompose le prix paye : taxes (reversees a l'Etat), frais de service et
+ * d'assurance (plateforme) et prix du service (partage avec le deneigeur).
+ * Le prix du service est deduit du total, jamais recu de l'app.
+ * @param {number} totalPrice - Total paye, taxes comprises
+ * @param {string} [provinceCode] - Province des taxes, detectee par l'app
+ * @returns {{provinceCode: string, taxRate: number, taxAmount: number,
+ *            serviceFee: number, insuranceFee: number, subtotal: number}}
+ */
+const priceBreakdown = (totalPrice, provinceCode) => {
+    const code = PRICING.TAX_RATES[provinceCode] !== undefined ? provinceCode : PRICING.DEFAULT_PROVINCE;
+    const taxRate = PRICING.TAX_RATES[code];
+    const total = Number(totalPrice) || 0;
+    const beforeTax = total / (1 + taxRate);
+    return {
+        provinceCode: code,
+        taxRate,
+        taxAmount: round2(total - beforeTax),
+        serviceFee: PRICING.SERVICE_FEE,
+        insuranceFee: PRICING.INSURANCE_FEE,
+        subtotal: Math.max(0, round2(beforeTax - PRICING.SERVICE_FEE - PRICING.INSURANCE_FEE)),
+    };
+};
+
+/**
+ * Part du deneigeur pour une reservation (hors pourboire) : 75 % du prix du
+ * service. Les reservations creees avant la decomposition du prix gardent
+ * la regle promise a l'epoque (75 % du total).
+ * @param {Object|number} reservation - Reservation, ou ancien total seul
+ */
+const workerShareOf = (reservation) => {
+    if (typeof reservation === 'number' || reservation == null) {
+        return round2((reservation || 0) * WORKER_PERCENT);
+    }
+    const subtotal = reservation.pricing?.subtotal;
+    const base = typeof subtotal === 'number' ? subtotal : (reservation.totalPrice || 0);
+    return round2(base * WORKER_PERCENT);
+};
+
+/** Ce que garde la plateforme avant taxes : commission + frais (ou 25 % de l'ancien total). */
+const platformFeeOf = (reservation) => {
+    const pricing = reservation?.pricing;
+    if (typeof pricing?.subtotal !== 'number') {
+        return round2((reservation?.totalPrice || 0) - workerShareOf(reservation));
+    }
+    return round2(pricing.subtotal - workerShareOf(reservation)
+        + (pricing.serviceFee || 0) + (pricing.insuranceFee || 0));
+};
+
+/** Meme regle que workerShareOf, en agregation MongoDB (statistiques). */
+const workerShareExpr = {
+    $round: [{
+        $multiply: [
+            { $ifNull: ['$pricing.subtotal', { $ifNull: ['$totalPrice', 0] }] },
+            WORKER_PERCENT,
+        ],
+    }, 2],
+};
+
+module.exports = { minimumTotal, priceBreakdown, workerShareOf, platformFeeOf, workerShareExpr };

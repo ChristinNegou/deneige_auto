@@ -262,3 +262,92 @@ describe('Versements aux déneigeurs', () => {
     });
   });
 });
+
+describe('Part du déneigeur : prix du service, hors taxes et frais', () => {
+  const { priceBreakdown, workerShareOf } = require('../services/pricingService');
+  let client;
+  let worker;
+  let vehicle;
+
+  beforeEach(async () => {
+    stripe.transfers.create.mockImplementation(async (params) => ({ id: `tr_${++seq}`, amount: params.amount }));
+    stripe.transfers.createReversal.mockClear();
+    stripe.transfers.createReversal.mockResolvedValue({ id: 'trr_pricing' });
+    client = await createTestUser({ email: email('pc') });
+    worker = await createTestWorker({ email: email('pw') });
+    vehicle = await createTestVehicle(client._id);
+  });
+
+  it('sépare les taxes et les frais du prix du service', () => {
+    // (15 $ de service + 1,50 $ + 0,75 $ de frais) x 1,14975 (TPS + TVQ)
+    expect(priceBreakdown(19.83, 'QC')).toMatchObject({ subtotal: 15, taxAmount: 2.58, provinceCode: 'QC' });
+    // (15 + 2,25) x 1,13 (TVH Ontario)
+    expect(priceBreakdown(19.49, 'ON').subtotal).toBe(15);
+    // Province inconnue ou absente (ancienne app) : Quebec
+    expect(priceBreakdown(19.83, 'XX').provinceCode).toBe('QC');
+  });
+
+  it('enregistre la décomposition à la création de la réservation', async () => {
+    const app = express();
+    app.use(express.json());
+    app.use('/api/reservations', require('../routes/reservations'));
+
+    const res = await request(app)
+      .post('/api/reservations')
+      .set(auth(client))
+      .send({
+        vehicleId: vehicle._id.toString(),
+        customLocation: '1 Rue Test',
+        departureTime: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+        totalPrice: 19.83,
+        provinceCode: 'QC',
+        paymentMethod: 'card',
+        latitude: 46.34,
+        longitude: -72.54,
+      });
+
+    expect(res.status).toBe(201);
+    const saved = await Reservation.findById(res.body.reservation.id);
+    expect(saved.pricing).toMatchObject({ subtotal: 15, serviceFee: 1.5, insuranceFee: 0.75, provinceCode: 'QC' });
+  });
+
+  it('verse 75 % du prix du service, pas des taxes', async () => {
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'completed',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      paymentIntentId: `pi_pricing_${++seq}`,
+      totalPrice: 19.83,
+      pricing: priceBreakdown(19.83, 'QC'),
+    });
+
+    const result = await payoutReservation(job, worker);
+
+    expect(result).toMatchObject({ status: 'paid', amount: 11.25 });
+    const saved = await Reservation.findById(job._id);
+    expect(saved.payout.workerAmount).toBe(11.25);
+    // Commission (3,75 $) + frais de service et d'assurance (2,25 $)
+    expect(saved.payout.platformFee).toBe(6);
+  });
+
+  it('garde la règle d’origine pour les anciennes réservations', () => {
+    expect(workerShareOf({ totalPrice: 40 })).toBe(30);
+  });
+
+  it('reprend sa part au prorata d’un remboursement partiel', async () => {
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'completed',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      paymentIntentId: `pi_prorata_${++seq}`,
+      totalPrice: 19.83,
+      pricing: priceBreakdown(19.83, 'QC'),
+    });
+    await payoutReservation(job, worker);
+
+    // Moitie du prix remboursee : moitie de sa part (5,63 $), pas 75 % du remboursement
+    const recovery = await recoverWorkerShare(await Reservation.findById(job._id), 9.915, 'Litige');
+
+    expect(recovery.recovered).toBe(5.63);
+  });
+});

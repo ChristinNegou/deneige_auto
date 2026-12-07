@@ -13,10 +13,11 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const ParkingSpot = require('../models/ParkingSpot');
-const { minimumTotal } = require('../services/pricingService');
+const { minimumTotal, priceBreakdown, workerShareOf } = require('../services/pricingService');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { recordPaidTip, chargeIdOf } = require('../services/payoutService');
-const { PLATFORM_FEE_PERCENT, WORKER_PERCENT, CANCELLATION_POLICY } = require('../config/constants');
+const { CANCELLATION_POLICY, RELIABILITY } = require('../config/constants');
+const { recordIncident, cancellationKind } = require('../services/workerReliabilityService');
 const { safeNotify } = require('../utils/errorHandler');
 
 // --- Liste et détails des réservations ---
@@ -219,6 +220,7 @@ router.post('/', protect, async (req, res) => {
             totalPrice,
             paymentMethod,
             paymentIntentId, // ✅ ID du paiement Stripe
+            provinceCode, // Province des taxes (detectee par l'app)
             // Localisation GPS pour le système déneigeur
             latitude,
             longitude,
@@ -338,6 +340,7 @@ router.post('/', protect, async (req, res) => {
             snowDepthCm,
             basePrice: totalPrice,
             totalPrice,
+            pricing: priceBreakdown(Number(totalPrice), provinceCode),
             paymentMethod,
             paymentIntentId: paymentIntentId || null,
             paymentStatus: paymentIntentId ? 'paid' : 'pending',
@@ -595,8 +598,8 @@ const VALID_WORKER_CANCELLATION_REASONS = [
 
 /**
  * PATCH /api/reservations/:id/cancel-by-worker
- * Annulation par le déneigeur avec suivi des avertissements et pénalités.
- * Requiert une raison valable. Limite de 3 annulations avant suspension.
+ * Annulation par le déneigeur. Requiert une raison valable ; compte dans
+ * sa fiabilite (points sur 30 jours, services/workerReliabilityService).
  * @param {string} req.body.reason - Code de raison (ex: vehicle_breakdown, medical_emergency)
  * @param {string} [req.body.details] - Détails supplémentaires
  */
@@ -612,23 +615,8 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
             });
         }
 
-        // Vérifier si le déneigeur est suspendu
-        const worker = await User.findById(req.user.id);
-        if (worker.workerProfile?.isSuspended) {
-            const suspendedUntil = worker.workerProfile.suspendedUntil;
-            if (suspendedUntil && new Date() < suspendedUntil) {
-                return res.status(403).json({
-                    success: false,
-                    message: `Votre compte est suspendu jusqu'au ${suspendedUntil.toLocaleDateString('fr-CA')}`,
-                    suspendedUntil,
-                });
-            }
-            // Lever la suspension si elle est expirée
-            worker.workerProfile.isSuspended = false;
-            worker.workerProfile.suspendedUntil = null;
-            worker.workerProfile.suspensionReason = null;
-            await worker.save();
-        }
+        // Un deneigeur suspendu peut toujours rendre un travail deja accepte :
+        // mieux vaut le liberer tout de suite que le laisser expirer.
 
         // Valider la raison
         if (!reasonCode || !VALID_WORKER_CANCELLATION_REASONS.includes(reasonCode)) {
@@ -686,7 +674,7 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
                     'dispatch.deadlineReminderSentAt': null,
                 },
                 // Le deneigeur qui se desiste n'est pas re-sollicite
-                $addToSet: { 'dispatch.notifiedWorkers': worker._id },
+                $addToSet: { 'dispatch.notifiedWorkers': req.user._id },
             }
             : {
                 $set: {
@@ -735,47 +723,13 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
             await updated.save();
         }
 
-        // Mettre à jour le profil du déneigeur
-        worker.workerProfile.totalCancellations = (worker.workerProfile.totalCancellations || 0) + 1;
-        worker.workerProfile.cancellationHistory = worker.workerProfile.cancellationHistory || [];
-        worker.workerProfile.cancellationHistory.push({
+        // Fiabilite : 1 point avant d'etre en route, 2 points ensuite
+        const reliability = await recordIncident(req.user.id, {
+            kind: cancellationKind(reservation.status),
             reservationId: reservation._id,
             reason: fullReason,
-            cancelledAt: new Date(),
         });
-
-        // Calculer les conséquences
-        let consequence = null;
-        const totalCancellations = worker.workerProfile.totalCancellations;
-
-        if (totalCancellations >= CANCELLATION_POLICY.SUSPENSION_THRESHOLD) {
-            // Suspension
-            const suspendedUntil = new Date();
-            suspendedUntil.setDate(suspendedUntil.getDate() + CANCELLATION_POLICY.SUSPENSION_DAYS);
-
-            worker.workerProfile.isSuspended = true;
-            worker.workerProfile.suspendedUntil = suspendedUntil;
-            worker.workerProfile.suspensionReason = `Trop d'annulations (${totalCancellations})`;
-            worker.workerProfile.warningCount = 0; // Reset après suspension
-
-            consequence = {
-                type: 'suspension',
-                message: `Votre compte a été suspendu pour ${CANCELLATION_POLICY.SUSPENSION_DAYS} jours en raison de trop d'annulations`,
-                suspendedUntil,
-            };
-        } else if (totalCancellations >= CANCELLATION_POLICY.WARNING_THRESHOLD) {
-            // Avertissement
-            worker.workerProfile.warningCount = (worker.workerProfile.warningCount || 0) + 1;
-
-            const remainingBeforeSuspension = CANCELLATION_POLICY.SUSPENSION_THRESHOLD - totalCancellations;
-            consequence = {
-                type: 'warning',
-                message: `Avertissement: Vous avez ${totalCancellations} annulations. Encore ${remainingBeforeSuspension} et votre compte sera suspendu.`,
-                warningCount: worker.workerProfile.warningCount,
-            };
-        }
-
-        await worker.save();
+        const consequence = reliability?.consequence || null;
 
         // Notifier le client (sans faire echouer l'annulation deja enregistree)
         if (reopen) {
@@ -799,17 +753,6 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
             ), 'cancelByWorker:client');
         }
 
-        // Notifier le déneigeur de la conséquence
-        if (consequence) {
-            await Notification.create({
-                userId: worker._id,
-                type: consequence.type === 'suspension' ? 'systemNotification' : 'systemNotification',
-                title: consequence.type === 'suspension' ? '⚠️ Compte suspendu' : '⚠️ Avertissement',
-                message: consequence.message,
-                priority: 'high',
-            });
-        }
-
         res.status(200).json({
             success: true,
             message: 'Réservation annulée. Vous ne serez pas payé pour cette tâche.',
@@ -821,11 +764,10 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
                 cancelReason: fullReason,
             },
             consequence,
-            stats: {
-                totalCancellations: worker.workerProfile.totalCancellations,
-                warningCount: worker.workerProfile.warningCount,
-                isSuspended: worker.workerProfile.isSuspended,
-            },
+            reliability: reliability
+                ? { points: reliability.points, windowPoints: reliability.windowPoints }
+                : null,
+            stats: reliability?.stats || {},
         });
 
     } catch (error) {
@@ -947,12 +889,13 @@ const cancelByClient = async (req, res) => {
 
         // Compensation du deneigeur (frais d'annulation reellement payes)
         const workerId = cancelled.workerId?._id || cancelled.workerId;
-        const workerCompensation = round2(cancellationFeeAmount * WORKER_PERCENT);
+        // Sa part du travail, au prorata des frais retenus (50 % ou 100 %)
+        const workerCompensation = round2(workerShareOf(cancelled) * feePercent / 100);
         if (cancellationFeeAmount > 0 && workerId) {
             cancelled.payout = {
                 status: 'pending',
                 workerAmount: workerCompensation,
-                platformFee: round2(cancellationFeeAmount * PLATFORM_FEE_PERCENT),
+                platformFee: round2(cancellationFeeAmount - workerCompensation),
                 stripeFee: 0,
             };
 
@@ -1116,10 +1059,13 @@ router.get('/worker/cancellation-reasons', protect, (req, res) => {
         success: true,
         reasons,
         policy: {
-            warningThreshold: CANCELLATION_POLICY.WARNING_THRESHOLD,
-            suspensionThreshold: CANCELLATION_POLICY.SUSPENSION_THRESHOLD,
-            suspensionDays: CANCELLATION_POLICY.SUSPENSION_DAYS,
-            note: 'Les annulations fréquentes peuvent entraîner des avertissements et une suspension temporaire.',
+            // Points de fiabilite sur 30 jours glissants
+            warningThreshold: RELIABILITY.WARNING_POINTS,
+            suspensionThreshold: RELIABILITY.SUSPENSION_POINTS,
+            suspensionDays: RELIABILITY.SUSPENSION_DAYS,
+            windowDays: RELIABILITY.WINDOW_DAYS,
+            points: RELIABILITY.POINTS,
+            note: 'Chaque travail accepté puis annulé compte : 1 point avant d’être en route, 2 points ensuite, 3 points s’il n’est jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).',
         },
     });
 });

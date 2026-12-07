@@ -91,6 +91,7 @@ class ReservationRepositoryImpl implements ReservationRepository {
     double? latitude,
     double? longitude,
     String? address,
+    String? provinceCode,
   }) async {
     try {
       final data = {
@@ -109,6 +110,7 @@ class ReservationRepositoryImpl implements ReservationRepository {
         if (latitude != null) 'latitude': latitude,
         if (longitude != null) 'longitude': longitude,
         if (address != null) 'address': address,
+        if (provinceCode != null) 'provinceCode': provinceCode,
       };
 
       final createdReservation = await remoteDataSource.createReservation(data);

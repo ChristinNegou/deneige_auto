@@ -556,6 +556,7 @@ class NewReservationBloc
         address: state.locationAddress ??
             state.customLocation ??
             state.parkingSpotNumber,
+        provinceCode: state.priceBreakdown?.provinceCode,
       ));
 
       result.fold(

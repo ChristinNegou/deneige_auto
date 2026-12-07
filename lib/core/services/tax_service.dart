@@ -40,9 +40,9 @@ class TaxService {
       code: 'NS',
       name: 'Nouvelle-Écosse',
       gstRate: 0.05,
-      pstRate: 0.10,
+      pstRate: 0.09,
       isHST: true,
-      hstRate: 0.15,
+      hstRate: 0.14,
     ),
     'PE': ProvinceTaxInfo(
       code: 'PE',

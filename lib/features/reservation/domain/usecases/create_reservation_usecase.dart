@@ -31,18 +31,14 @@ class CreateReservationUseCase {
       latitude: params.latitude,
       longitude: params.longitude,
       address: params.address,
+      provinceCode: params.provinceCode,
     );
   }
 
+  /// Le delai avant le depart est verifie a l'etape de l'horaire puis par le
+  /// serveur : ici, apres le paiement, un refus local laisserait le client
+  /// debite sans reservation (le serveur, lui, rembourse s'il refuse).
   String? _validateParams(CreateReservationParams params) {
-    final now = DateTime.now();
-    final minTime =
-        now.add(Duration(minutes: AppConfig.minReservationTimeMinutes));
-
-    if (params.departureTime.isBefore(minTime)) {
-      return 'Le départ doit être dans au moins ${AppConfig.minReservationTimeMinutes} minutes';
-    }
-
     if (params.totalPrice <= 0) {
       return 'Le prix doit être supérieur à 0';
     }
@@ -66,6 +62,10 @@ class CreateReservationParams {
   final double? longitude;
   final String? address;
 
+  /// Province des taxes du prix (TaxService), pour que le serveur separe
+  /// les taxes du prix du service.
+  final String? provinceCode;
+
   CreateReservationParams({
     required this.vehicleId,
     required this.parkingSpotId,
@@ -79,5 +79,6 @@ class CreateReservationParams {
     this.latitude,
     this.longitude,
     this.address,
+    this.provinceCode,
   });
 }

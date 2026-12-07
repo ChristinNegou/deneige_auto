@@ -434,24 +434,27 @@ async function handleDisputeClosed(dispute) {
             });
         }
     }
-    // Si le dispute est perdu
+    // Contestation perdue : la plateforme absorbe la perte, comme les
+    // plateformes de livraison et de transport. Le travail a ete fait et
+    // prouve (photo) : le deneigeur garde sa part, un versement retenu est
+    // debloque. Un admin examine le cas et, si le deneigeur est en faute,
+    // ouvre un litige interne (qui reprend sa part au besoin).
     else if (dispute.status === 'lost') {
-        // Annuler le payout
-        if (reservation.payout) {
-            reservation.payout.status = 'cancelled';
-            reservation.payout.cancelledReason = 'dispute_lost';
+        if (reservation.payout?.status === 'held') {
+            reservation.payout.status = 'pending';
+            reservation.payout.holdReason = null;
+            releasePayout = reservation.status === 'completed';
         }
 
-        // Notifier le worker
-        if (reservation.workerId) {
-            await Notification.create({
-                userId: reservation.workerId,
-                type: 'dispute_lost',
-                title: 'Litige perdu',
-                message: 'Le litige a été perdu. Le paiement a été annulé.',
-                data: { reservationId: reservation._id },
-            });
-        }
+        const admins = await User.find({ role: 'admin' }).select('_id').lean();
+        await Promise.all(admins.map((admin) => Notification.createNotification({
+            userId: admin._id,
+            type: 'systemNotification',
+            title: 'Contestation de carte perdue',
+            message: `Réservation #${reservation._id.toString().slice(-6)} : ${(dispute.amount / 100).toFixed(2)} $ repris par la banque du client (motif : ${dispute.reason || 'non précisé'}). Vérifiez si le déneigeur est en faute.`,
+            reservationId: reservation._id,
+            priority: 'high',
+        }).catch((err) => console.error('⚠️ Alerte admin non envoyée:', err.message))));
     }
 
     await reservation.save();
