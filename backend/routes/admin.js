@@ -17,7 +17,7 @@ const { runFullCleanup, getDatabaseStats, RETENTION_CONFIG } = require('../servi
 const identityVerificationService = require('../services/identityVerificationService');
 const { getUserStats } = require('../services/userStatsService');
 const { documentUrl } = require('../config/cloudinary');
-const { payoutReservation, payoutTip, recoverWorkerShare } = require('../services/payoutService');
+const { payoutReservation, payoutTip, recoverWorkerShare, pendingPayoutsFilter, DUE_PAYOUT_STATUSES } = require('../services/payoutService');
 const { workerShareOf, platformFeeOf } = require('../services/pricingService');
 
 const adminOnly = authorize('admin');
@@ -1958,16 +1958,10 @@ router.post('/finance/process-pending-payouts', protect, adminOnly, async (req, 
     try {
         const { dryRun = true } = req.body;
 
-        // Parts et pourboires restant a verser (meme service et memes cles
-        // anti-doublon que la fin de deneigement : jamais deux versements)
-        const pendingPayouts = await Reservation.find({
-            status: 'completed',
-            paymentStatus: 'paid',
-            $or: [
-                { 'payout.status': { $in: ['pending', 'pending_payment', 'pending_account', 'failed'] } },
-                { 'tipPayout.status': { $in: ['pending', 'failed'] } },
-            ],
-        }).populate('workerId', 'firstName lastName workerProfile.stripeConnectId');
+        // Parts, pourboires et compensations d'annulation restant a verser
+        // (meme service et memes cles anti-doublon : jamais deux versements)
+        const pendingPayouts = await Reservation.find(pendingPayoutsFilter())
+            .populate('workerId', 'firstName lastName workerProfile.stripeConnectId');
 
         const summary = {
             found: pendingPayouts.length,
@@ -1980,12 +1974,16 @@ router.post('/finance/process-pending-payouts', protect, adminOnly, async (req, 
 
         for (const reservation of pendingPayouts) {
             const worker = reservation.workerId;
-            const jobDue = ['pending', 'pending_payment', 'pending_account', 'failed'].includes(reservation.payout?.status);
+            const jobDue = DUE_PAYOUT_STATUSES.includes(reservation.payout?.status);
             const tipDue = reservation.tipAmount > 0 && ['pending', 'failed'].includes(reservation.tipPayout?.status);
+            // Annulation par le client : seule la compensation est due
+            const jobAmount = reservation.status === 'cancelled'
+                ? (reservation.payout?.workerAmount || 0)
+                : workerShareOf(reservation);
             const detail = {
                 reservationId: reservation._id,
                 workerName: worker ? `${worker.firstName} ${worker.lastName}` : 'N/A',
-                amount: Math.round(((jobDue ? workerShareOf(reservation) : 0) + (tipDue ? reservation.tipAmount : 0)) * 100) / 100,
+                amount: Math.round(((jobDue ? jobAmount : 0) + (tipDue ? reservation.tipAmount : 0)) * 100) / 100,
                 currentStatus: reservation.payout?.status,
                 hasStripeConnect: !!worker?.workerProfile?.stripeConnectId,
             };

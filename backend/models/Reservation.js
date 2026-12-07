@@ -616,8 +616,19 @@ reservationSchema.index({ 'payout.status': 1, workerId: 1 }); // Pour versements
 reservationSchema.index({ createdAt: -1 });
 reservationSchema.index({ completedAt: -1 });
 
-// Index pour recherche par paymentIntentId (webhooks Stripe)
-reservationSchema.index({ paymentIntentId: 1 }, { sparse: true });
+// Index pour recherche par paymentIntentId (webhooks Stripe). Unique : un
+// paiement ne sert qu'a une seule reservation, meme si deux demandes de
+// creation arrivent en meme temps. Les reservations sans paiement (null)
+// ne sont pas concernees. Remplace l'ancien index "paymentIntentId_1" :
+// node scripts/make-payment-intent-unique.js
+reservationSchema.index(
+    { paymentIntentId: 1 },
+    {
+        name: 'paymentIntentId_unique',
+        unique: true,
+        partialFilterExpression: { paymentIntentId: { $type: 'string' } },
+    },
+);
 
 // Index pour les disputes
 reservationSchema.index({ 'dispute.hasDispute': 1, 'dispute.disputeStatus': 1 });

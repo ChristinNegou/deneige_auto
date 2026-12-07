@@ -15,7 +15,7 @@ const Vehicle = require('../models/Vehicle');
 const ParkingSpot = require('../models/ParkingSpot');
 const { minimumTotal, priceBreakdown, provinceFromAddress, workerShareOf } = require('../services/pricingService');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { recordPaidTip, chargeIdOf } = require('../services/payoutService');
+const { recordPaidTip, payoutCancellationCompensation } = require('../services/payoutService');
 const { CANCELLATION_POLICY, RELIABILITY } = require('../config/constants');
 const { recordIncident, cancellationKind } = require('../services/workerReliabilityService');
 const { safeNotify } = require('../utils/errorHandler');
@@ -404,6 +404,16 @@ router.post('/', protect, async (req, res) => {
             message: 'Réservation créée avec succès',
         });
     } catch (error) {
+        // Index unique : une demande simultanee a deja cree la reservation de
+        // ce paiement (pas de remboursement, il sert a celle-la)
+        if (error?.code === 11000 && error?.keyPattern?.paymentIntentId) {
+            return res.status(402).json({
+                success: false,
+                code: 'PAYMENT_ALREADY_USED',
+                refunded: false,
+                message: 'Ce paiement a déjà servi pour une autre réservation.',
+            });
+        }
         console.error('❌ Erreur lors de la création de la réservation:', error);
         return failCreation(res, req, 500,
             'La réservation n’a pas pu être enregistrée.', 'CREATION_FAILED');
@@ -525,6 +535,13 @@ router.put('/:id', protect, async (req, res) => {
                     message: `Le départ doit être dans au moins ${MIN_LEAD_MINUTES} minutes.`,
                 });
             }
+            if (departure.getTime() > Date.now() + MAX_BOOKING_DAYS * 24 * 60 * 60 * 1000) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'DEPARTURE_TOO_FAR',
+                    message: `Le départ doit être dans les ${MAX_BOOKING_DAYS} prochains jours.`,
+                });
+            }
             reservation.departureTime = departure;
             // Toujours 30 min avant le depart, comme a la creation
             reservation.deadlineTime = new Date(departure.getTime() - READY_BEFORE_DEPARTURE_MINUTES * 60 * 1000);
@@ -541,8 +558,21 @@ router.put('/:id', protect, async (req, res) => {
             };
         }
 
-        // save() (et non findOneAndUpdate) : l'equipement requis est recalcule
-        await reservation.save();
+        // save() (et non findOneAndUpdate) : l'equipement requis est recalcule.
+        // Enregistre seulement si personne ne l'a acceptee entre-temps.
+        reservation.$where = { status: 'pending' };
+        try {
+            await reservation.save();
+        } catch (saveError) {
+            if (saveError?.name === 'DocumentNotFoundError') {
+                return res.status(409).json({
+                    success: false,
+                    code: 'NOT_EDITABLE',
+                    message: 'Cette réservation ne peut plus être modifiée : un déneigeur l’a déjà acceptée.',
+                });
+            }
+            throw saveError;
+        }
         await reservation.populate(['vehicle', 'parkingSpot', 'workerId']);
 
         // ✅ Formater la réponse avec parkingSpot factice si place manuelle
@@ -899,47 +929,11 @@ const cancelByClient = async (req, res) => {
                 platformFee: round2(cancellationFeeAmount - workerCompensation),
                 stripeFee: 0,
             };
-
-            const worker = await User.findById(workerId).select('workerProfile');
-            if (worker?.workerProfile?.stripeConnectId) {
-                try {
-                    // Rattache au paiement du client : part des que ses fonds sont disponibles
-                    const sourceCharge = await chargeIdOf(cancelled.paymentIntentId);
-                    const transfer = await stripe.transfers.create(
-                        {
-                            amount: Math.round(workerCompensation * 100),
-                            currency: 'cad',
-                            destination: worker.workerProfile.stripeConnectId,
-                            description: `Compensation annulation réservation #${cancelled._id}`,
-                            ...(sourceCharge && { source_transaction: sourceCharge }),
-                            metadata: {
-                                kind: 'cancellation_compensation',
-                                reservationId: cancelled._id.toString(),
-                                workerId: workerId.toString(),
-                                originalAmount: cancellationFeeAmount,
-                            },
-                        },
-                        { idempotencyKey: `cancel_transfer_${cancelled._id}` }, // une seule compensation
-                    );
-
-                    cancelled.payout.status = 'paid';
-                    cancelled.payout.stripeTransferId = transfer.id;
-                    cancelled.payout.paidAt = new Date();
-                    console.log('✅ Compensation annulation transférée au déneigeur:', transfer.id);
-
-                    await User.findByIdAndUpdate(workerId, {
-                        $inc: { 'workerProfile.totalEarnings': workerCompensation },
-                    });
-                } catch (transferError) {
-                    console.error('❌ Erreur transfert compensation:', transferError.message);
-                    cancelled.payout.status = 'failed';
-                    cancelled.payout.error = transferError.message;
-                }
-            } else {
-                cancelled.payout.status = 'pending_account';
-            }
-
             await cancelled.save();
+            // Sans compte de paiement, elle reste en attente et part plus tard
+            // avec les autres versements (activation du compte ou admin)
+            const compensation = await payoutCancellationCompensation(cancelled);
+            console.log(`💰 Compensation annulation ${cancelled._id}: ${compensation.status}`);
         }
 
         // Les notifications ne doivent jamais faire echouer une annulation

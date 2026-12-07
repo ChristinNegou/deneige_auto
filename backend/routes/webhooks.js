@@ -10,7 +10,7 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
-const { payoutReservation, payoutTip, recordPaidTip } = require('../services/payoutService');
+const { payoutReservation, payoutTip, recordPaidTip, pendingPayoutsFilter } = require('../services/payoutService');
 const { handleStripeDispute } = require('../controllers/disputeController');
 
 // --- Fonction utilitaire de versement ---
@@ -286,15 +286,8 @@ async function handleAccountUpdated(account) {
         });
 
         // Traiter les payouts en attente pour ce worker
-        const pendingReservations = await Reservation.find({
-            workerId: worker._id,
-            status: 'completed',
-            paymentStatus: 'paid',
-            $or: [
-                { 'payout.status': { $in: ['pending', 'pending_account', 'failed'] } },
-                { 'tipPayout.status': { $in: ['pending', 'failed'] } },
-            ],
-        });
+        // Parts, pourboires et compensations d'annulation restes en attente
+        const pendingReservations = await Reservation.find(pendingPayoutsFilter({ workerId: worker._id }));
 
         if (pendingReservations.length > 0) {
             console.log(`💰 Processing ${pendingReservations.length} pending payout(s) for worker ${worker._id}`);

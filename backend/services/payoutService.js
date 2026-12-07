@@ -55,6 +55,8 @@ async function payoutReservation(reservation, worker) {
     }
     // Contestation de carte en cours : rien ne part avant sa conclusion
     if (payout.status === 'held') return { status: 'held' };
+    // Annulee par le client : seule la compensation est due, pas la part entiere
+    if (reservation.status === 'cancelled') return payoutCancellationCompensation(reservation, worker);
     if (!worker) worker = await User.findById(reservation.workerId);
     if (!worker) return { status: 'no_worker' };
 
@@ -125,6 +127,118 @@ async function payoutReservation(reservation, worker) {
         return { status: 'paid', transferId: transfer.id, amount: share };
     } catch (error) {
         console.error('[payout] Virement échoué:', error.message);
+        reservation.payout.status = 'failed';
+        reservation.payout.error = error.message;
+        await reservation.save();
+        return { status: 'failed', error: error.message };
+    }
+}
+
+/** Statuts d'une part (ou compensation) qui reste a verser. */
+const DUE_PAYOUT_STATUSES = ['pending', 'pending_payment', 'pending_account', 'failed'];
+
+/**
+ * Filtre MongoDB des reservations ou il reste quelque chose a verser au
+ * deneigeur : part d'un deneigement termine, pourboire, ou compensation
+ * d'une annulation par le client.
+ * @param {Object} [extra] - Conditions en plus (ex. { workerId })
+ */
+const pendingPayoutsFilter = (extra = {}) => ({
+    ...extra,
+    $or: [
+        {
+            status: 'completed',
+            paymentStatus: 'paid',
+            $or: [
+                { 'payout.status': { $in: DUE_PAYOUT_STATUSES } },
+                { 'tipPayout.status': { $in: ['pending', 'failed'] } },
+            ],
+        },
+        {
+            status: 'cancelled',
+            'cancellationFee.charged': true,
+            'payout.status': { $in: DUE_PAYOUT_STATUSES },
+        },
+    ],
+});
+
+/** Le client a paye et les frais d'annulation retenus sont toujours la. */
+const FEE_RETAINED_STATUSES = ['paid', 'partially_refunded', 'pending_refund'];
+
+/**
+ * Verse au deneigeur la compensation d'une annulation par le client (sa part
+ * au prorata des frais retenus, deja calculee dans payout.workerAmount).
+ * Sans compte Stripe, elle reste en attente et part avec les autres
+ * versements en attente (activation du compte ou admin).
+ * @returns {Promise<{status: string, transferId?: string, amount?: number, error?: string}>}
+ */
+async function payoutCancellationCompensation(reservation, worker) {
+    const payout = reservation.payout || {};
+    if (PAID_STATUSES.includes(payout.status) || ['reversed', 'cancelled'].includes(payout.status)) {
+        return { status: 'already_done' };
+    }
+    if (payout.status === 'held') return { status: 'held' };
+    const amount = round2(payout.workerAmount);
+    if (!reservation.cancellationFee?.charged || amount <= 0) return { status: 'nothing_due' };
+
+    const workerId = reservation.workerId?._id || reservation.workerId;
+    if (!worker?.workerProfile) worker = workerId ? await User.findById(workerId) : null;
+    if (!worker) return { status: 'no_worker' };
+
+    if (!worker.workerProfile?.stripeConnectId) {
+        reservation.payout.status = 'pending_account';
+        reservation.payout.note = 'En attente de configuration du compte de paiement';
+        await reservation.save();
+        return { status: 'pending_account' };
+    }
+    if (!FEE_RETAINED_STATUSES.includes(reservation.paymentStatus)) {
+        reservation.payout.status = 'pending_payment';
+        reservation.payout.note = 'En attente du paiement client';
+        await reservation.save();
+        return { status: 'pending_payment' };
+    }
+
+    try {
+        const sourceCharge = await chargeIdOf(reservation.paymentIntentId);
+        const transfer = await stripe.transfers.create(
+            {
+                amount: Math.round(amount * 100),
+                currency: 'cad',
+                destination: worker.workerProfile.stripeConnectId,
+                description: `Compensation annulation réservation #${reservation._id}`,
+                ...(sourceCharge && { source_transaction: sourceCharge }),
+                metadata: {
+                    kind: 'cancellation_compensation',
+                    reservationId: reservation._id.toString(),
+                    workerId: worker._id.toString(),
+                    originalAmount: reservation.cancellationFee?.amount,
+                },
+            },
+            { idempotencyKey: `cancel_transfer_${reservation._id}` }, // une seule compensation
+        );
+
+        reservation.payout.status = 'paid';
+        reservation.payout.stripeTransferId = transfer.id;
+        reservation.payout.paidAt = new Date();
+        reservation.payout.error = null;
+        reservation.payout.note = null;
+        await reservation.save();
+
+        await User.findByIdAndUpdate(worker._id, { $inc: { 'workerProfile.totalEarnings': amount } });
+        await Transaction.create({
+            type: 'payout',
+            status: 'succeeded',
+            amount,
+            reservationId: reservation._id,
+            toUserId: worker._id,
+            stripeTransferId: transfer.id,
+            description: `Compensation annulation réservation #${reservation._id}`,
+            processedAt: new Date(),
+        }).catch((e) => console.error('[payout] Transaction de compensation non enregistrée:', e.message));
+
+        return { status: 'paid', transferId: transfer.id, amount };
+    } catch (error) {
+        console.error('[payout] Virement de la compensation échoué:', error.message);
         reservation.payout.status = 'failed';
         reservation.payout.error = error.message;
         await reservation.save();
@@ -323,6 +437,9 @@ module.exports = {
     chargeIdOf,
     workerShareOf,
     payoutReservation,
+    payoutCancellationCompensation,
+    pendingPayoutsFilter,
+    DUE_PAYOUT_STATUSES,
     payoutTip,
     recoverWorkerShare,
     PAID_STATUSES,

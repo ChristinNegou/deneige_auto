@@ -1051,7 +1051,7 @@ router.patch('/jobs/:id/complete', protect, authorize('snowWorker'), async (req,
         const { id } = req.params;
         const { workerNotes } = req.body;
 
-        const reservation = await Reservation.findOne({
+        let reservation = await Reservation.findOne({
             _id: id,
             workerId: req.user.id,
             status: 'inProgress',
@@ -1077,12 +1077,22 @@ router.patch('/jobs/:id/complete', protect, authorize('snowWorker'), async (req,
             });
         }
 
-        reservation.status = 'completed';
-        reservation.completedAt = new Date();
-        if (workerNotes) {
-            reservation.workerNotes = workerNotes;
+        // En une seule operation : si l'app envoie deux fois la demande (double
+        // appui, nouvel essai reseau), une seule passe et compte le travail.
+        const completedAt = new Date();
+        const completed = await Reservation.findOneAndUpdate(
+            { _id: reservation._id, workerId: req.user.id, status: 'inProgress' },
+            { $set: { status: 'completed', completedAt, ...(workerNotes && { workerNotes }) } },
+            { new: true },
+        );
+        if (!completed) {
+            return res.status(409).json({
+                success: false,
+                code: 'ALREADY_COMPLETED',
+                message: 'Ce travail est déjà terminé ou n’est plus en cours.',
+            });
         }
-        await reservation.save();
+        reservation = completed;
 
         // Populate for response
         await reservation.populate('userId', 'firstName lastName phoneNumber');
