@@ -71,16 +71,20 @@ async function findJobsApproachingDeadline() {
  * Annule un job expiré : met à jour le statut, initie le remboursement Stripe,
  * pénalise le déneigeur et notifie les deux parties. Approche transactionnelle.
  * @param {Document} reservation - La réservation expirée (peuplée)
- * @returns {Promise<Object>} Résultat { action: 'cancelled'|'waiting'|'error', ... }
+ * @param {Object} [options]
+ * @param {boolean} [options.now] - Sans attendre le delai de grace (absence signalee par le client)
+ * @param {string} [options.cancelReason]
+ * @param {boolean} [options.notifyClient=true]
+ * @returns {Promise<Object>} Résultat { action: 'cancelled'|'waiting'|'skipped'|'error', ... }
  */
-async function cancelExpiredJob(reservation) {
+async function cancelExpiredJob(reservation, options = {}) {
     const now = new Date();
     const minutesOverdue = Math.floor((now - reservation.deadlineTime) / (1000 * 60));
 
     // Ne pas annuler si pas assez en retard. Sans deneigeur, inutile
     // d'attendre : personne ne viendra, on rembourse des l'heure limite.
     const unassigned = reservation.status === 'pending' && !reservation.workerId;
-    if (!unassigned && minutesOverdue < CONFIG.AUTO_CANCEL_DELAY_MINUTES) {
+    if (!unassigned && !options.now && minutesOverdue < CONFIG.AUTO_CANCEL_DELAY_MINUTES) {
         return { action: 'waiting', minutesOverdue };
     }
 
@@ -103,9 +107,9 @@ async function cancelExpiredJob(reservation) {
         reservation.status = 'cancelled';
         reservation.cancelledAt = now;
         reservation.cancelledBy = 'system';
-        reservation.cancelReason = unassigned
+        reservation.cancelReason = options.cancelReason || (unassigned
             ? 'Annulation automatique - Aucun déneigeur n\'a accepté avant l\'heure limite'
-            : `Annulation automatique - Job non complete ${minutesOverdue} minutes apres la deadline`;
+            : `Annulation automatique - Job non complete ${minutesOverdue} minutes apres la deadline`);
 
         // Marquer pour remboursement si paye (le remboursement réel sera fait après la sauvegarde).
         // refundAmount n'est fixe qu'une fois Stripe d'accord : sinon l'admin
@@ -115,8 +119,25 @@ async function cancelExpiredJob(reservation) {
             reservation.paymentStatus = 'pending_refund';
         }
 
-        // Sauvegarder d'abord la reservation - POINT CRITIQUE
-        await reservation.save();
+        // Sauvegarder d'abord la reservation - POINT CRITIQUE. Seulement si
+        // personne d'autre ne l'a changee entre-temps (tache planifiee et
+        // signalement d'absence en meme temps, deneigeur qui commence) :
+        // sinon pas de second remboursement ni de seconde penalite.
+        const claimed = await Reservation.findOneAndUpdate(
+            { _id: reservation._id, status: previousStatus },
+            { $set: {
+                status: 'cancelled',
+                cancelledAt: now,
+                cancelledBy: 'system',
+                cancelReason: reservation.cancelReason,
+                paymentStatus: reservation.paymentStatus,
+            } },
+        );
+        if (!claimed) {
+            reservation.status = previousStatus;
+            reservation.paymentStatus = previousPaymentStatus;
+            return { action: 'skipped', reservationId: reservation._id };
+        }
         console.log(`   ✅ Reservation ${reservation._id} sauvegardée avec statut 'cancelled'`);
 
         // Effectuer le remboursement Stripe si nécessaire
@@ -152,9 +173,11 @@ async function cancelExpiredJob(reservation) {
         }
 
         // Notifier le client (non-bloquant)
-        notifyClientJobExpired(reservation).catch(err => {
-            console.error(`   ⚠️ Erreur notification client:`, err.message);
-        });
+        if (options.notifyClient !== false) {
+            notifyClientJobExpired(reservation).catch(err => {
+                console.error(`   ⚠️ Erreur notification client:`, err.message);
+            });
+        }
 
         // Notifier le worker (non-bloquant)
         if (reservation.workerId) {
@@ -163,7 +186,12 @@ async function cancelExpiredJob(reservation) {
             });
         }
 
-        return { action: 'cancelled', minutesOverdue, reservationId: reservation._id };
+        return {
+            action: 'cancelled',
+            minutesOverdue,
+            reservationId: reservation._id,
+            refunded: reservation.paymentStatus === 'refunded',
+        };
 
     } catch (saveError) {
         // Rollback en mémoire (la DB n'a pas été modifiée)

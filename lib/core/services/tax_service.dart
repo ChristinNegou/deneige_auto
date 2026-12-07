@@ -149,19 +149,22 @@ class TaxService {
       if (province != null) return province;
     }
 
-    // Chercher les noms/abréviations de provinces dans l'adresse
+    // Province en fin d'adresse seulement (", QC", ", Ontario, Canada") :
+    // un nom de rue comme "rue de Québec" ne doit pas changer les taxes.
+    final segments = addressUpper
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty && s != 'CANADA')
+        .toList();
+    if (segments.length < 2) return defaultProvinceCode;
+    // ", QC" ou ", Toronto ON"
+    final words = segments.last.split(RegExp(r'\s+'));
+    for (final word in {words.first, words.last}) {
+      if (_provinceTaxes.containsKey(word)) return word;
+    }
     for (final entry in _provinceTaxes.entries) {
-      final code = entry.key;
-      final info = entry.value;
-
-      // Chercher le code (ON, QC, etc.)
-      if (addressUpper.contains(RegExp('\\b$code\\b'))) {
-        return code;
-      }
-
-      // Chercher le nom complet
-      if (addressUpper.contains(info.name.toUpperCase())) {
-        return code;
+      if (segments.last.startsWith(entry.value.name.toUpperCase())) {
+        return entry.key;
       }
     }
 
@@ -190,7 +193,7 @@ class TaxService {
     };
 
     for (final entry in provincePatterns.entries) {
-      if (addressUpper.contains(entry.key)) {
+      if (segments.last.startsWith(entry.key)) {
         return entry.value;
       }
     }

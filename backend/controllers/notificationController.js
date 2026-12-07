@@ -228,78 +228,12 @@ exports.clearAllNotifications = async (req, res) => {
     }
 };
 
-// @desc    Send notification to client (for workers)
-// @route   POST /api/notifications/send-to-client
-// @access  Private (Workers only)
-exports.sendNotificationToClient = async (req, res) => {
-    try {
-        const { reservationId, type, title, message, metadata } = req.body;
-
-        // Vérifier que l'utilisateur est un worker
-        if (req.user.role !== 'worker' && req.user.role !== 'admin') {
-            return res.status(403).json({
-                success: false,
-                message: 'Seuls les déneigeurs peuvent envoyer des notifications aux clients',
-            });
-        }
-
-        // Récupérer la réservation pour obtenir le client
-        const Reservation = require('../models/Reservation');
-        const reservation = await Reservation.findById(reservationId);
-
-        if (!reservation) {
-            return res.status(404).json({
-                success: false,
-                message: 'Réservation non trouvée',
-            });
-        }
-
-        // Vérifier que le worker est assigné à cette réservation
-        if (reservation.assignedWorker?.toString() !== req.user.id && req.user.role !== 'admin') {
-            return res.status(403).json({
-                success: false,
-                message: 'Vous n\'êtes pas assigné à cette réservation',
-            });
-        }
-
-        // Déterminer la priorité selon le type
-        let priority = 'normal';
-        if (['workerEnRoute', 'workStarted', 'workCompleted'].includes(type)) {
-            priority = 'high';
-        }
-
-        // Créer la notification pour le client
-        const notification = await Notification.createNotification({
-            userId: reservation.userId,
-            type: type,
-            title: title,
-            message: message,
-            priority: priority,
-            reservationId: reservationId,
-            workerId: req.user.id,
-            metadata: {
-                ...metadata,
-                workerName: `${req.user.firstName} ${req.user.lastName}`,
-                sentAt: new Date(),
-            },
-        });
-
-        res.status(201).json({
-            success: true,
-            message: 'Notification envoyée au client',
-            notification: notification,
-        });
-    } catch (error) {
-        return handleError(res, error, 'notifications:send-to-client', 'Erreur lors de l\'envoi de la notification');
-    }
-};
-
 // @desc    Get notifications for worker (job-related)
 // @route   GET /api/notifications/worker
 // @access  Private (Workers only)
 exports.getWorkerNotifications = async (req, res) => {
     try {
-        if (req.user.role !== 'worker' && req.user.role !== 'admin') {
+        if (req.user.role !== 'snowWorker' && req.user.role !== 'admin') {
             return res.status(403).json({
                 success: false,
                 message: 'Accès réservé aux déneigeurs',
@@ -382,7 +316,7 @@ exports.broadcastZoneNotification = async (req, res) => {
         // Trouver tous les workers actifs dans la zone
         const User = require('../models/User');
         const workers = await User.find({
-            role: 'worker',
+            role: 'snowWorker',
             isActive: true,
             // Optionnel: filtrer par zone géographique
         });

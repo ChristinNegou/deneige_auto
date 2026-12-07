@@ -209,6 +209,26 @@ describe('Contestation de carte perdue', () => {
       data: { object: { id: 'dp_1', payment_intent: paymentIntentId, status: 'lost', amount: 2500, reason: 'fraudulent' } },
     }));
 
+  it('bloque le versement et ouvre un dossier admin à l’ouverture de la contestation', async () => {
+    const Dispute = require('../models/Dispute');
+    const pi = `pi_cb_${++seq}`;
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'completed', workerId: worker._id, paymentStatus: 'paid', paymentIntentId: pi,
+      payout: { status: 'pending' },
+    });
+
+    await request(app)
+      .post('/api/webhooks/stripe')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({
+        type: 'charge.dispute.created',
+        data: { object: { id: `dp_${seq}`, payment_intent: pi, status: 'needs_response', amount: 2500, reason: 'fraudulent' } },
+      }));
+
+    expect((await Reservation.findById(job._id)).payout.status).toBe('held');
+    expect(await Dispute.countDocuments({ 'stripeDispute.disputeId': `dp_${seq}` })).toBe(1);
+  });
+
   it('verse quand même le déneigeur pour un travail fait, et alerte un admin', async () => {
     const pi = `pi_cb_${++seq}`;
     const job = await createTestReservation(client._id, vehicle._id, {

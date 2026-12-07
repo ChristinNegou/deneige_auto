@@ -3670,7 +3670,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dispute_reportAutoConfirmed =>
-      'Your report has been automatically confirmed. A refund will be processed.';
+      'No-show confirmed: your reservation is cancelled and fully refunded.';
 
   @override
   String get dispute_reportNoShow => 'Report no-show';

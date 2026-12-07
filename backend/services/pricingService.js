@@ -47,6 +47,24 @@ const minimumTotal = ({ vehicleType, parkingLevel, snowDepthCm, serviceOptions =
  * @returns {{provinceCode: string, taxRate: number, taxAmount: number,
  *            serviceFee: number, insuranceFee: number, subtotal: number}}
  */
+// Premiere lettre du code postal canadien -> province (X : NT et NU, meme taux)
+const POSTAL_PREFIX_PROVINCE = {
+    A: 'NL', B: 'NS', C: 'PE', E: 'NB', G: 'QC', H: 'QC', J: 'QC',
+    K: 'ON', L: 'ON', M: 'ON', N: 'ON', P: 'ON', R: 'MB', S: 'SK',
+    T: 'AB', V: 'BC', X: 'NT', Y: 'YT',
+};
+
+/**
+ * Province des taxes d'apres le code postal de l'adresse du service, comme
+ * le font les commercants (lieu de la prestation). null sans code postal.
+ * @param {string} [address]
+ * @returns {string|null}
+ */
+const provinceFromAddress = (address) => {
+    const match = /\b([A-Z])\d[A-Z]\s?\d[A-Z]\d\b/.exec(String(address || '').toUpperCase());
+    return (match && POSTAL_PREFIX_PROVINCE[match[1]]) || null;
+};
+
 const priceBreakdown = (totalPrice, provinceCode) => {
     const code = PRICING.TAX_RATES[provinceCode] !== undefined ? provinceCode : PRICING.DEFAULT_PROVINCE;
     const taxRate = PRICING.TAX_RATES[code];
@@ -97,4 +115,4 @@ const workerShareExpr = {
     }, 2],
 };
 
-module.exports = { minimumTotal, priceBreakdown, workerShareOf, platformFeeOf, workerShareExpr };
+module.exports = { minimumTotal, priceBreakdown, provinceFromAddress, workerShareOf, platformFeeOf, workerShareExpr };

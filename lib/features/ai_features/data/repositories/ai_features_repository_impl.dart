@@ -1,7 +1,6 @@
 import 'package:dartz/dartz.dart';
 import '../../../../core/errors/failures.dart';
 import '../../domain/entities/photo_analysis.dart';
-import '../../domain/entities/price_estimation.dart';
 import '../../domain/repositories/ai_features_repository.dart';
 import '../datasources/ai_features_remote_datasource.dart';
 
@@ -9,30 +8,6 @@ class AIFeaturesRepositoryImpl implements AIFeaturesRepository {
   final AIFeaturesRemoteDataSource remoteDataSource;
 
   AIFeaturesRepositoryImpl({required this.remoteDataSource});
-
-  @override
-  Future<Either<Failure, PriceEstimation>> estimatePrice({
-    required List<String> serviceOptions,
-    required int snowDepthCm,
-    required int timeUntilDepartureMinutes,
-    String? weatherCondition,
-    Map<String, dynamic>? location,
-    double? distanceKm,
-  }) async {
-    try {
-      final result = await remoteDataSource.estimatePrice(
-        serviceOptions: serviceOptions,
-        snowDepthCm: snowDepthCm,
-        timeUntilDepartureMinutes: timeUntilDepartureMinutes,
-        weatherCondition: weatherCondition,
-        location: location,
-        distanceKm: distanceKm,
-      );
-      return Right(PriceEstimation.fromJson(result));
-    } catch (e) {
-      return Left(ServerFailure(message: e.toString()));
-    }
-  }
 
   @override
   Future<Either<Failure, PhotoAnalysis>> analyzePhotos(

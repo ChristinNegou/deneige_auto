@@ -102,6 +102,21 @@ void main() {
         final province = taxService.detectProvinceFromAddress('Vancouver, BC');
         expect(province, 'BC');
       });
+
+      test('ignores a province name inside the street name', () {
+        expect(
+            taxService.detectProvinceFromAddress('100 Quebec St, Toronto, ON'),
+            'ON');
+        expect(
+            taxService
+                .detectProvinceFromAddress('12 Ontario Street, Montréal, QC'),
+            'QC');
+      });
+
+      test('reads a code after the city without a comma', () {
+        expect(taxService.detectProvinceFromAddress('12 Main St, Halifax NS'),
+            'NS');
+      });
     });
 
     group('calculateTaxes', () {

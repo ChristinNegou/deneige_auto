@@ -67,10 +67,8 @@ import '../../features/payment/domain/usecases/get_payment_methods_usecase.dart'
 import '../../features/payment/domain/usecases/save_payment_method_usecase.dart';
 import '../../features/payment/domain/usecases/delete_payment_method_usecase.dart';
 import '../../features/payment/domain/usecases/set_default_payment_method_usecase.dart';
-import '../../features/payment/domain/usecases/process_refund_usecase.dart';
 import '../../features/payment/presentation/bloc/payment_history_bloc.dart';
 import '../../features/payment/presentation/bloc/payment_methods_bloc.dart';
-import '../../features/payment/presentation/bloc/refund_bloc.dart';
 
 // Notifications
 import '../../features/notifications/data/datasources/notification_remote_datasource.dart';
@@ -270,7 +268,6 @@ Future<void> initializeDependencies() async {
   sl.registerLazySingleton(() => SavePaymentMethodUseCase(sl()));
   sl.registerLazySingleton(() => DeletePaymentMethodUseCase(sl()));
   sl.registerLazySingleton(() => SetDefaultPaymentMethodUseCase(sl()));
-  sl.registerLazySingleton(() => ProcessRefundUseCase(sl()));
   // --- Use Cases : Notifications ---
   sl.registerLazySingleton(() => GetNotificationsUseCase(sl()));
   sl.registerLazySingleton(() => GetUnreadCountUseCase(sl()));
@@ -357,10 +354,6 @@ Future<void> initializeDependencies() async {
         savePaymentMethod: sl(),
         deletePaymentMethod: sl(),
         setDefaultPaymentMethod: sl(),
-      ));
-
-  sl.registerFactory(() => RefundBloc(
-        processRefund: sl(),
       ));
 
   // --- BLoCs : Notifications ---

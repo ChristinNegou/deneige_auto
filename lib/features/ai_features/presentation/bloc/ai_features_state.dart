@@ -3,12 +3,10 @@ import '../../domain/entities/ai_status.dart';
 import '../../domain/entities/demand_prediction.dart';
 import '../../domain/entities/dispute_analysis.dart';
 import '../../domain/entities/photo_analysis.dart';
-import '../../domain/entities/price_estimation.dart';
 import '../../domain/entities/smart_match.dart';
 
 class AIFeaturesState extends Equatable {
   // Loading states
-  final bool isEstimatingPrice;
   final bool isAnalyzingPhotos;
   final bool isAnalyzingSinglePhoto;
   final bool isGettingSmartMatch;
@@ -19,7 +17,6 @@ class AIFeaturesState extends Equatable {
   final bool isLoadingStats;
 
   // Data
-  final PriceEstimation? priceEstimation;
   final PhotoAnalysis? photoAnalysis;
   final SinglePhotoAnalysis? singlePhotoAnalysis;
   final SmartMatchResult? smartMatch;
@@ -35,14 +32,12 @@ class AIFeaturesState extends Equatable {
 
   // Errors
   final String? errorMessage;
-  final String? priceEstimationError;
   final String? photoAnalysisError;
   final String? smartMatchError;
   final String? demandPredictionError;
   final String? disputeAnalysisError;
 
   const AIFeaturesState({
-    this.isEstimatingPrice = false,
     this.isAnalyzingPhotos = false,
     this.isAnalyzingSinglePhoto = false,
     this.isGettingSmartMatch = false,
@@ -51,7 +46,6 @@ class AIFeaturesState extends Equatable {
     this.isAnalyzingDispute = false,
     this.isLoadingStatus = false,
     this.isLoadingStats = false,
-    this.priceEstimation,
     this.photoAnalysis,
     this.singlePhotoAnalysis,
     this.smartMatch,
@@ -65,7 +59,6 @@ class AIFeaturesState extends Equatable {
     this.matchingStats,
     this.predictionAccuracy,
     this.errorMessage,
-    this.priceEstimationError,
     this.photoAnalysisError,
     this.smartMatchError,
     this.demandPredictionError,
@@ -73,7 +66,6 @@ class AIFeaturesState extends Equatable {
   });
 
   AIFeaturesState copyWith({
-    bool? isEstimatingPrice,
     bool? isAnalyzingPhotos,
     bool? isAnalyzingSinglePhoto,
     bool? isGettingSmartMatch,
@@ -82,7 +74,6 @@ class AIFeaturesState extends Equatable {
     bool? isAnalyzingDispute,
     bool? isLoadingStatus,
     bool? isLoadingStats,
-    PriceEstimation? priceEstimation,
     PhotoAnalysis? photoAnalysis,
     SinglePhotoAnalysis? singlePhotoAnalysis,
     SmartMatchResult? smartMatch,
@@ -96,12 +87,10 @@ class AIFeaturesState extends Equatable {
     MatchingStats? matchingStats,
     List<PredictionAccuracy>? predictionAccuracy,
     String? errorMessage,
-    String? priceEstimationError,
     String? photoAnalysisError,
     String? smartMatchError,
     String? demandPredictionError,
     String? disputeAnalysisError,
-    bool clearPriceEstimationError = false,
     bool clearPhotoAnalysisError = false,
     bool clearSmartMatchError = false,
     bool clearDemandPredictionError = false,
@@ -109,7 +98,6 @@ class AIFeaturesState extends Equatable {
     bool clearErrorMessage = false,
   }) {
     return AIFeaturesState(
-      isEstimatingPrice: isEstimatingPrice ?? this.isEstimatingPrice,
       isAnalyzingPhotos: isAnalyzingPhotos ?? this.isAnalyzingPhotos,
       isAnalyzingSinglePhoto:
           isAnalyzingSinglePhoto ?? this.isAnalyzingSinglePhoto,
@@ -119,7 +107,6 @@ class AIFeaturesState extends Equatable {
       isAnalyzingDispute: isAnalyzingDispute ?? this.isAnalyzingDispute,
       isLoadingStatus: isLoadingStatus ?? this.isLoadingStatus,
       isLoadingStats: isLoadingStats ?? this.isLoadingStats,
-      priceEstimation: priceEstimation ?? this.priceEstimation,
       photoAnalysis: photoAnalysis ?? this.photoAnalysis,
       singlePhotoAnalysis: singlePhotoAnalysis ?? this.singlePhotoAnalysis,
       smartMatch: smartMatch ?? this.smartMatch,
@@ -134,9 +121,6 @@ class AIFeaturesState extends Equatable {
       predictionAccuracy: predictionAccuracy ?? this.predictionAccuracy,
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
-      priceEstimationError: clearPriceEstimationError
-          ? null
-          : (priceEstimationError ?? this.priceEstimationError),
       photoAnalysisError: clearPhotoAnalysisError
           ? null
           : (photoAnalysisError ?? this.photoAnalysisError),
@@ -154,7 +138,6 @@ class AIFeaturesState extends Equatable {
 
   @override
   List<Object?> get props => [
-        isEstimatingPrice,
         isAnalyzingPhotos,
         isAnalyzingSinglePhoto,
         isGettingSmartMatch,
@@ -163,7 +146,6 @@ class AIFeaturesState extends Equatable {
         isAnalyzingDispute,
         isLoadingStatus,
         isLoadingStats,
-        priceEstimation,
         photoAnalysis,
         singlePhotoAnalysis,
         smartMatch,
@@ -177,7 +159,6 @@ class AIFeaturesState extends Equatable {
         matchingStats,
         predictionAccuracy,
         errorMessage,
-        priceEstimationError,
         photoAnalysisError,
         smartMatchError,
         demandPredictionError,

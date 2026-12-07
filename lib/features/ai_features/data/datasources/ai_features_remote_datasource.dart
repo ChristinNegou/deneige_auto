@@ -7,34 +7,6 @@ class AIFeaturesRemoteDataSource {
 
   AIFeaturesRemoteDataSource({required Dio dio}) : _dio = dio;
 
-  /// Estime le prix d'une réservation
-  Future<Map<String, dynamic>> estimatePrice({
-    required List<String> serviceOptions,
-    required int snowDepthCm,
-    required int timeUntilDepartureMinutes,
-    String? weatherCondition,
-    Map<String, dynamic>? location,
-    double? distanceKm,
-  }) async {
-    try {
-      final response = await _dio.post('/ai/estimate-price', data: {
-        'serviceOptions': serviceOptions,
-        'snowDepthCm': snowDepthCm,
-        'timeUntilDepartureMinutes': timeUntilDepartureMinutes,
-        'weatherCondition': weatherCondition,
-        'location': location,
-        'distanceKm': distanceKm,
-      });
-
-      return response.data['data'] as Map<String, dynamic>;
-    } on DioException catch (e) {
-      throw _handleDioError(e);
-    } catch (e) {
-      throw ServerException(
-          message: 'Erreur lors de l\'estimation du prix: $e');
-    }
-  }
-
   /// Analyse les photos d'une réservation
   Future<Map<String, dynamic>> analyzePhotos(String reservationId) async {
     try {

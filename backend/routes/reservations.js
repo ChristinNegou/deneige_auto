@@ -13,7 +13,7 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const ParkingSpot = require('../models/ParkingSpot');
-const { minimumTotal, priceBreakdown, workerShareOf } = require('../services/pricingService');
+const { minimumTotal, priceBreakdown, provinceFromAddress, workerShareOf } = require('../services/pricingService');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { recordPaidTip, chargeIdOf } = require('../services/payoutService');
 const { CANCELLATION_POLICY, RELIABILITY } = require('../config/constants');
@@ -340,7 +340,8 @@ router.post('/', protect, async (req, res) => {
             snowDepthCm,
             basePrice: totalPrice,
             totalPrice,
-            pricing: priceBreakdown(Number(totalPrice), provinceCode),
+            // Le code postal de l'adresse prime sur la province envoyee par l'app
+            pricing: priceBreakdown(Number(totalPrice), provinceFromAddress(address) || provinceCode),
             paymentMethod,
             paymentIntentId: paymentIntentId || null,
             paymentStatus: paymentIntentId ? 'paid' : 'pending',

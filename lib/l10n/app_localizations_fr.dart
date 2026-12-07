@@ -3724,7 +3724,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get dispute_reportAutoConfirmed =>
-      'Votre signalement a été automatiquement confirmé. Un remboursement sera effectué.';
+      'Absence confirmée : votre réservation est annulée et remboursée en entier.';
 
   @override
   String get dispute_reportNoShow => 'Signaler une absence';

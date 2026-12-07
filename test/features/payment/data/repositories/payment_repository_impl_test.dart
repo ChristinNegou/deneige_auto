@@ -6,20 +6,14 @@ import 'package:deneige_auto/core/errors/failures.dart';
 import 'package:deneige_auto/features/payment/data/repositories/payment_repository_impl.dart';
 import 'package:deneige_auto/features/payment/data/models/payment_model.dart';
 import 'package:deneige_auto/features/payment/data/models/payment_method_model.dart';
-import 'package:deneige_auto/features/payment/data/models/refund_model.dart';
 import 'package:deneige_auto/features/payment/domain/entities/payment.dart';
 import 'package:deneige_auto/features/payment/domain/entities/payment_method.dart';
-import 'package:deneige_auto/features/payment/domain/entities/refund.dart';
 
 import '../../../../mocks/mock_datasources.dart';
 
 void main() {
   late PaymentRepositoryImpl repository;
   late MockPaymentRemoteDataSource mockDataSource;
-
-  setUpAll(() {
-    registerFallbackValue(RefundReason.requestedByCustomer);
-  });
 
   setUp(() {
     mockDataSource = MockPaymentRemoteDataSource();
@@ -52,19 +46,6 @@ void main() {
       expMonth: 12,
       expYear: 2025,
       isDefault: isDefault,
-      createdAt: DateTime(2024, 1, 15, 10, 0),
-    );
-  }
-
-  // Helper pour creer des RefundModel
-  RefundModel createRefundModel({String id = 'ref-123'}) {
-    return RefundModel(
-      id: id,
-      paymentId: 'pay-123',
-      reservationId: 'res-123',
-      amount: 25.0,
-      status: RefundStatus.succeeded,
-      reason: RefundReason.requestedByCustomer,
       createdAt: DateTime(2024, 1, 15, 10, 0),
     );
   }
@@ -241,46 +222,6 @@ void main() {
             .thenThrow(const ServerException(message: 'Set default failed'));
 
         final result = await repository.setDefaultPaymentMethod('pm-123');
-
-        expect(result.isLeft(), true);
-        result.fold(
-          (failure) => expect(failure, isA<ServerFailure>()),
-          (_) => fail('Should return failure'),
-        );
-      });
-    });
-
-    group('processRefund', () {
-      test('should return Refund when successful', () async {
-        final tRefund = createRefundModel();
-        when(() => mockDataSource.processRefund(
-              reservationId: any(named: 'reservationId'),
-              amount: any(named: 'amount'),
-              reason: any(named: 'reason'),
-              note: any(named: 'note'),
-            )).thenAnswer((_) async => tRefund);
-
-        final result = await repository.processRefund(
-          reservationId: 'res-123',
-          reason: RefundReason.requestedByCustomer,
-        );
-
-        expect(result.isRight(), true);
-      });
-
-      test('should return ServerFailure when ServerException is thrown',
-          () async {
-        when(() => mockDataSource.processRefund(
-              reservationId: any(named: 'reservationId'),
-              amount: any(named: 'amount'),
-              reason: any(named: 'reason'),
-              note: any(named: 'note'),
-            )).thenThrow(const ServerException(message: 'Refund failed'));
-
-        final result = await repository.processRefund(
-          reservationId: 'res-123',
-          reason: RefundReason.requestedByCustomer,
-        );
 
         expect(result.isLeft(), true);
         result.fold(

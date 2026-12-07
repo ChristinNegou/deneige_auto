@@ -6809,7 +6809,7 @@ abstract class AppLocalizations {
   /// No description provided for @dispute_reportAutoConfirmed.
   ///
   /// In fr, this message translates to:
-  /// **'Votre signalement a été automatiquement confirmé. Un remboursement sera effectué.'**
+  /// **'Absence confirmée : votre réservation est annulée et remboursée en entier.'**
   String get dispute_reportAutoConfirmed;
 
   /// No description provided for @dispute_reportNoShow.

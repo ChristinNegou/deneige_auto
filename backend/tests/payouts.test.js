@@ -330,6 +330,13 @@ describe('Part du déneigeur : prix du service, hors taxes et frais', () => {
     expect(saved.payout.platformFee).toBe(6);
   });
 
+  it('prend la province du code postal de l’adresse plutôt que celle envoyée par l’app', () => {
+    const { provinceFromAddress } = require('../services/pricingService');
+    expect(provinceFromAddress('100 Quebec St, Toronto, ON M5V 2T6')).toBe('ON');
+    expect(provinceFromAddress('1 rue Principale, Gatineau J8X 1A1')).toBe('QC');
+    expect(provinceFromAddress('Sans code postal')).toBeNull();
+  });
+
   it('garde la règle d’origine pour les anciennes réservations', () => {
     expect(workerShareOf({ totalPrice: 40 })).toBe(30);
   });

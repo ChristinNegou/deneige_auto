@@ -68,7 +68,7 @@ class _ReportNoShowPageState extends State<ReportNoShowPage> {
 
       if (!mounted) return;
 
-      final autoResolved = result['dispute']?['autoResolutionEligible'] == true;
+      final autoResolved = result['dispute']?['autoResolved'] == true;
 
       showDialog(
         context: context,

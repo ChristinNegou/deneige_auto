@@ -1371,7 +1371,7 @@
       }
     }
   },
-  "dispute_reportAutoConfirmed": "Your report has been automatically confirmed. A refund will be processed.",
+  "dispute_reportAutoConfirmed": "No-show confirmed: your reservation is cancelled and fully refunded.",
   "dispute_reportNoShow": "Report no-show",
   "dispute_reportNoShowButton": "Report the absence",
   "dispute_reportSent": "Report sent",

@@ -11,6 +11,7 @@ const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { payoutReservation, payoutTip, recordPaidTip } = require('../services/payoutService');
+const { handleStripeDispute } = require('../controllers/disputeController');
 
 // --- Fonction utilitaire de versement ---
 
@@ -42,7 +43,7 @@ const WEBHOOK_SECRET_CONNECT = process.env.STRIPE_WEBHOOK_SECRET_CONNECT;
  * Point d'entrée pour tous les événements Stripe (paiements, Connect, transferts, litiges).
  * La signature est vérifiée via STRIPE_WEBHOOK_SECRET et STRIPE_WEBHOOK_SECRET_CONNECT.
  */
-router.post('/stripe', express.raw({ type: 'application/json' }), async (req, res) => {
+const handleStripeWebhook = async (req, res) => {
     const sig = req.headers['stripe-signature'];
 
     let event;
@@ -131,10 +132,16 @@ router.post('/stripe', express.raw({ type: 'application/json' }), async (req, re
             // ============================================
             case 'charge.dispute.created':
                 await handleDisputeCreated(event.data.object);
+                await handleStripeDispute(event.data.object);
+                break;
+
+            case 'charge.dispute.updated':
+                await handleStripeDispute(event.data.object);
                 break;
 
             case 'charge.dispute.closed':
                 await handleDisputeClosed(event.data.object);
+                await handleStripeDispute(event.data.object);
                 break;
 
             // ============================================
@@ -154,7 +161,9 @@ router.post('/stripe', express.raw({ type: 'application/json' }), async (req, re
         // Retourner 200 pour éviter les retries Stripe - ne jamais exposer les erreurs
         res.json({ received: true });
     }
-});
+};
+
+router.post('/stripe', express.raw({ type: 'application/json' }), handleStripeWebhook);
 
 // --- Gestionnaires d'événements de paiement ---
 
@@ -201,7 +210,7 @@ async function handlePaymentIntentSucceeded(paymentIntent) {
                 type: 'payment_success',
                 title: 'Paiement confirmé',
                 message: 'Votre paiement a été confirmé avec succès.',
-                data: { reservationId: reservation._id },
+                reservationId: reservation._id,
             });
         }
     }
@@ -241,7 +250,7 @@ async function handlePaymentIntentFailed(paymentIntent) {
             type: 'payment_failed',
             title: 'Échec du paiement',
             message: 'Votre paiement a échoué. Veuillez réessayer.',
-            data: { reservationId: reservation._id },
+            reservationId: reservation._id,
         });
     }
 }
@@ -354,7 +363,7 @@ async function handleTransferFailed(transfer) {
             type: 'payout_failed',
             title: 'Échec du transfert',
             message: 'Le transfert de vos gains a échoué. Notre équipe va investiguer.',
-            data: { reservationId: reservation._id, transferId: transfer.id },
+            reservationId: reservation._id,
         });
     }
 }
@@ -396,7 +405,7 @@ async function handleDisputeCreated(dispute) {
             type: 'dispute_created',
             title: 'Litige ouvert',
             message: 'Un litige a été ouvert sur une de vos réservations. Les paiements sont suspendus.',
-            data: { reservationId: reservation._id, disputeId: dispute.id },
+            reservationId: reservation._id,
         });
     }
 }
@@ -430,7 +439,7 @@ async function handleDisputeClosed(dispute) {
                 type: 'dispute_won',
                 title: 'Litige résolu',
                 message: 'Le litige a été résolu en votre faveur.',
-                data: { reservationId: reservation._id },
+                reservationId: reservation._id,
             });
         }
     }
@@ -484,7 +493,7 @@ async function handleChargeRefunded(charge) {
         reservation.paymentStatus = 'partially_refunded';
     }
 
-    reservation.refundedAmount = totalRefunded;
+    reservation.refundAmount = totalRefunded;
     reservation.refundedAt = new Date();
     await reservation.save();
 
@@ -492,3 +501,4 @@ async function handleChargeRefunded(charge) {
 }
 
 module.exports = router;
+module.exports.handleStripeWebhook = handleStripeWebhook;

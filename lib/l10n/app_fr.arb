@@ -1462,7 +1462,7 @@
       }
     }
   },
-  "dispute_reportAutoConfirmed": "Votre signalement a été automatiquement confirmé. Un remboursement sera effectué.",
+  "dispute_reportAutoConfirmed": "Absence confirmée : votre réservation est annulée et remboursée en entier.",
   "dispute_reportNoShow": "Signaler une absence",
   "dispute_reportNoShowButton": "Signaler l'absence",
   "dispute_reportSent": "Signalement envoyé",
