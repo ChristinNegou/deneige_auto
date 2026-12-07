@@ -54,6 +54,8 @@ async function findJobsApproachingDeadline() {
     // Jobs actifs dont la deadline est dans les X prochaines minutes
     const approachingJobs = await Reservation.find({
         status: { $in: ['assigned', 'enRoute'] }, // Pas encore commence
+        // Un seul rappel par travail (la tache tourne toutes les 5 minutes)
+        'dispatch.deadlineReminderSentAt': null,
         deadlineTime: { $gt: now, $lte: reminderTime },
     })
     .populate('userId', 'firstName lastName')
@@ -381,6 +383,10 @@ async function sendDeadlineReminders() {
     }
 
     const now = new Date();
+    await Reservation.updateMany(
+        { _id: { $in: jobsWithWorkers.map((job) => job._id) } },
+        { $set: { 'dispatch.deadlineReminderSentAt': now } },
+    );
 
     // Préparer toutes les notifications en batch
     const notificationsToCreate = jobsWithWorkers.map(job => {
@@ -391,7 +397,8 @@ async function sendDeadlineReminders() {
 
         return {
             userId: worker._id,
-            type: 'reminder',
+            type: 'deadline_reminder',
+            reservationId: job._id,
             title: `⏰ ${minutesLeft} min restantes - Action requise`,
             message: `Il vous reste ${minutesLeft} minutes pour compléter le déneigement de ${vehicleName} pour ${clientName}. Passé ce délai, le job sera automatiquement annulé et un avertissement sera ajouté à votre compte.`,
             metadata: {

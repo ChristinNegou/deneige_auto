@@ -730,6 +730,36 @@ router.post('/profile/photo', protect, authorize('snowWorker'), uploadLimiter, p
 // --- Actions sur les jobs ---
 
 /**
+ * GET /api/workers/jobs/:id
+ * Etat d'un travail du deneigeur : l'app le consulte regulierement pour
+ * savoir si le client (ou le systeme) l'a annule pendant qu'il est en route.
+ * GET /api/reservations/:id est reserve au client de la reservation.
+ */
+router.get('/jobs/:id', protect, authorize('snowWorker'), async (req, res) => {
+    try {
+        const job = await Reservation.findOne({ _id: req.params.id, workerId: req.user.id })
+            .select('status cancelReason cancelledBy cancelledAt departureTime deadlineTime')
+            .lean()
+            .catch(() => null);
+
+        if (!job) {
+            return res.status(404).json({
+                success: false,
+                message: 'Ce travail ne vous est pas attribué',
+            });
+        }
+
+        res.json({ success: true, data: job });
+    } catch (error) {
+        console.error('Error fetching worker job:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Erreur lors de la récupération du travail',
+        });
+    }
+});
+
+/**
  * POST /api/workers/jobs/:id/accept
  * Accepte un job et assigne le déneigeur. Notifie le client via push intelligent.
  * Vérifie la limite de jobs actifs.

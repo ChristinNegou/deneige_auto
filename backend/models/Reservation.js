@@ -349,6 +349,8 @@ const reservationSchema = new mongoose.Schema({
         // Travail commence mais pas termine apres l'heure limite : signale
         // une seule fois au deneigeur et aux admins (jamais annule d'office)
         overdueFlaggedAt: { type: Date, default: null },
+        // Rappel "heure limite proche" envoye au deneigeur (une seule fois)
+        deadlineReminderSentAt: { type: Date, default: null },
     },
 
     // Worker tracking timestamps

@@ -758,3 +758,97 @@ describe('PATCH /api/reservations/:id/cancel-by-worker', () => {
     expect(after.paymentStatus).toBe('pending_refund');
   });
 });
+
+describe('client cancellation (PATCH cancel-by-client and legacy DELETE)', () => {
+  const stripe = require('stripe')();
+  let app;
+  let client;
+  let token;
+  let vehicle;
+  let worker;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/api/reservations', require('../routes/reservations'));
+  });
+
+  beforeEach(async () => {
+    client = await createTestUser({ email: `cc${Date.now()}@example.com` });
+    token = generateAuthToken(client);
+    vehicle = await createTestVehicle(client._id);
+    worker = await createTestWorker({ email: `cw${Date.now()}@example.com` });
+    stripe.refunds.create.mockClear();
+    stripe.transfers.create.mockClear();
+  });
+
+  const paid = (overrides) => createTestReservation(client._id, vehicle._id, {
+    paymentStatus: 'paid',
+    paymentIntentId: `pi_${Date.now()}`,
+    totalPrice: 40,
+    ...overrides,
+  });
+
+  it('charges 50% when the worker is on the way, refunds the rest once', async () => {
+    stripe.refunds.create.mockResolvedValueOnce({ id: 're_half', status: 'succeeded' });
+    const job = await paid({ status: 'enRoute', workerId: worker._id });
+
+    const res = await request(app)
+      .patch(`/api/reservations/${job._id}/cancel-by-client`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ reason: 'Plus besoin' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.billing).toMatchObject({ cancellationFeeAmount: 20, refundAmount: 20 });
+    expect(stripe.refunds.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 2000 }),
+      { idempotencyKey: `client_cancel_refund_${job._id}` },
+    );
+    const after = await Reservation.findById(job._id);
+    expect(after.paymentStatus).toBe('partially_refunded');
+    expect(after.refundAmount).toBe(20);
+    // 75 % des frais au deneigeur
+    expect(stripe.transfers.create.mock.calls[0][0].amount).toBe(1500);
+  });
+
+  it('does not claim a refund that Stripe refused', async () => {
+    stripe.refunds.create.mockRejectedValueOnce(new Error('Stripe indisponible'));
+    const job = await paid({ status: 'pending' });
+
+    const res = await request(app)
+      .patch(`/api/reservations/${job._id}/cancel-by-client`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.paymentStatus).toBe('pending_refund');
+    expect(after.refundAmount || 0).toBe(0);
+  });
+
+  it('refunds through the legacy DELETE route too', async () => {
+    stripe.refunds.create.mockResolvedValueOnce({ id: 're_legacy', status: 'succeeded' });
+    const job = await paid({ status: 'assigned', workerId: worker._id });
+
+    const res = await request(app)
+      .delete(`/api/reservations/${job._id}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.cancelledBy).toBe('client');
+    expect(after.paymentStatus).toBe('refunded');
+  });
+
+  it('no longer exposes the unchecked legacy job routes', async () => {
+    const job = await paid({ status: 'pending' });
+    for (const path of ['assign', 'en-route', 'start']) {
+      const res = await request(app)
+        .patch(`/api/reservations/${job._id}/${path}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(404);
+    }
+    expect((await Reservation.findById(job._id)).status).toBe('pending');
+  });
+});

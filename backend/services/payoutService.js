@@ -319,6 +319,7 @@ async function recordPaidTip(reservationId, amount, paymentIntentId) {
 
 module.exports = {
     recordPaidTip,
+    chargeIdOf,
     workerShareOf,
     payoutReservation,
     payoutTip,

@@ -558,3 +558,37 @@ describe('Worker Routes', () => {
     });
   });
 });
+
+describe('GET /api/workers/jobs/:id', () => {
+  let app;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/api/workers', require('../routes/workers'));
+  });
+
+  it('lets the assigned worker see that the client cancelled', async () => {
+    const client = await createTestUser({ email: `gc${Date.now()}@example.com` });
+    const vehicle = await createTestVehicle(client._id);
+    const worker = await createTestWorker({ email: `gw${Date.now()}@example.com` });
+    const other = await createTestWorker({ email: `go${Date.now()}@example.com` });
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'cancelled',
+      cancelledBy: 'client',
+      cancelReason: 'Plus besoin',
+      workerId: worker._id,
+    });
+
+    const res = await request(app)
+      .get(`/api/workers/jobs/${job._id}`)
+      .set('Authorization', `Bearer ${generateAuthToken(worker)}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ status: 'cancelled', cancelledBy: 'client', cancelReason: 'Plus besoin' });
+
+    const denied = await request(app)
+      .get(`/api/workers/jobs/${job._id}`)
+      .set('Authorization', `Bearer ${generateAuthToken(other)}`);
+    expect(denied.status).toBe(404);
+  });
+});

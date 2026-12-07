@@ -218,3 +218,24 @@ describe('expired jobs without a worker', () => {
     expect((await User.findById(w._id)).workerProfile.warningCount || 0).toBe(0);
   });
 });
+
+describe('deadline reminders', () => {
+  const { sendDeadlineReminders } = require('../services/expiredJobsService');
+
+  it('reminds the worker once, with a stored notification', async () => {
+    const w = await worker();
+    const job = await paidJob({
+      status: 'assigned',
+      workerId: w._id,
+      departureTime: new Date(Date.now() + 40 * 60 * 1000),
+      deadlineTime: new Date(Date.now() + 10 * 60 * 1000),
+    });
+
+    expect(await sendDeadlineReminders()).toBe(1);
+    expect(await sendDeadlineReminders()).toBe(0); // 5 min plus tard
+
+    const stored = await Notification.find({ userId: w._id, reservationId: job._id });
+    expect(stored).toHaveLength(1);
+    expect(stored[0].type).toBe('deadline_reminder');
+  });
+});

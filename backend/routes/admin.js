@@ -640,8 +640,10 @@ router.get('/reservations/:id', protect, adminOnly, async (req, res) => {
  */
 router.patch('/reservations/:id', protect, adminOnly, async (req, res) => {
     try {
-        // Whitelist des champs modifiables pour les réservations
-        const allowedFields = ['status', 'workerNotes', 'adminNotes', 'priority'];
+        // Whitelist des champs modifiables pour les réservations. Pas le
+        // statut : "terminee" sans versement ou "annulee" sans remboursement
+        // casseraient l'argent ; passer par le remboursement ou les litiges.
+        const allowedFields = ['workerNotes', 'adminNotes', 'priority'];
         const updateData = {};
 
         for (const field of allowedFields) {
