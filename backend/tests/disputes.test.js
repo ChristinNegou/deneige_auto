@@ -56,7 +56,7 @@ describe('Dispute flow (client report, worker response, admin decision)', () => 
 
     expect(res.status).toBe(201);
     const notified = await Notification.find({ userId: worker._id });
-    expect(notified.length).toBeGreaterThan(0);
+    expect(notified.some((n) => /Donnez votre version/.test(n.message))).toBe(true);
     // La photo "apres" doit etre examinee : pas de remboursement automatique
     const dispute = await Dispute.findById(res.body.dispute.id);
     expect(dispute.status).not.toBe('resolved');
@@ -94,6 +94,23 @@ describe('Dispute flow (client report, worker response, admin decision)', () => 
 
     expect(res.status).toBe(201);
     expect(res.body.dispute.autoResolutionEligible).toBe(true);
+    expect(res.body.dispute.autoResolved).toBe(true);
+
+    // Annulee et remboursee en entier, comme un travail expire
+    const saved = await Reservation.findById(reservation._id);
+    expect(saved.status).toBe('cancelled');
+    expect(saved.paymentStatus).toBe('refunded');
+    expect((await Dispute.findById(res.body.dispute.id)).status).toBe('resolved');
+
+    // Une seule sanction : les points de fiabilite d'un travail jamais fait
+    await new Promise((r) => setTimeout(r, 200));
+    const User = require('../models/User');
+    const wp = (await User.findById(worker._id)).workerProfile;
+    expect(wp.cancellationHistory.map((h) => h.points)).toEqual([3]);
+    expect(wp.isSuspended).toBe(false);
+
+    // Pas de message "contestez sous 24 h" au deneigeur pour une affaire close
+    expect(await Notification.countDocuments({ userId: worker._id, message: /Donnez votre version/ })).toBe(0);
   });
 
   it('takes back the worker share when a refund is granted against him', async () => {

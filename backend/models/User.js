@@ -317,11 +317,17 @@ const userSchema = new mongoose.Schema({
                 type: String,
                 required: true,
             },
+            // Fiabilite : cancel_before_route | cancel_en_route | expired
+            kind: { type: String, default: null },
+            points: { type: Number, default: 1 },
             cancelledAt: {
                 type: Date,
                 default: Date.now,
             },
         }],
+        // Derniere suspension automatique (recidive) et remise a zero admin
+        lastAutoSuspensionAt: { type: Date, default: null },
+        incidentsResetAt: { type: Date, default: null },
         warningCount: {
             type: Number,
             default: 0,

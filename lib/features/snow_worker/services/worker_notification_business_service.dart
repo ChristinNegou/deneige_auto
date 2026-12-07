@@ -39,7 +39,6 @@ class WorkerNotificationBusinessService {
 
   final WorkerNotificationService _localNotificationService =
       WorkerNotificationService();
-  Dio? _dio;
 
   // Stream pour les notifications en temps réel
   final StreamController<WorkerNotificationEvent> _eventController =
@@ -52,7 +51,6 @@ class WorkerNotificationBusinessService {
 
   /// Initialise le service avec le client Dio
   Future<void> initialize(Dio dio) async {
-    _dio = dio;
     await _localNotificationService.initialize();
   }
 
@@ -339,95 +337,6 @@ class WorkerNotificationBusinessService {
         'expectedJobs': expectedJobs,
         'date': date.toIso8601String(),
       },
-    );
-  }
-
-  // ===== Envoi de notification au client =====
-
-  /// Envoie une notification au client d'un job
-  Future<bool> sendNotificationToClient({
-    required String reservationId,
-    required String type,
-    required String title,
-    required String message,
-    Map<String, dynamic>? metadata,
-  }) async {
-    if (_dio == null) {
-      debugPrint('[WorkerNotification] Dio not initialized');
-      return false;
-    }
-
-    try {
-      final response = await _dio!.post(
-        '/api/notifications/send-to-client',
-        data: {
-          'reservationId': reservationId,
-          'type': type,
-          'title': title,
-          'message': message,
-          'metadata': metadata,
-        },
-      );
-
-      return response.data['success'] == true;
-    } catch (e) {
-      debugPrint('[WorkerNotification] Error sending to client: $e');
-      return false;
-    }
-  }
-
-  /// Notifie le client que le worker est en route
-  Future<bool> notifyClientEnRoute(String reservationId, int etaMinutes,
-      {AppLocalizations? l10n}) async {
-    return sendNotificationToClient(
-      reservationId: reservationId,
-      type: 'workerEnRoute',
-      title: l10n?.worker_businessClientEnRoute ?? 'Déneigeur en route!',
-      message: l10n?.worker_businessClientEta(etaMinutes) ??
-          'Arrivée estimée dans $etaMinutes minutes',
-      metadata: {'etaMinutes': etaMinutes},
-    );
-  }
-
-  /// Notifie le client que le travail a commencé
-  Future<bool> notifyClientWorkStarted(String reservationId,
-      {AppLocalizations? l10n}) async {
-    return sendNotificationToClient(
-      reservationId: reservationId,
-      type: 'workStarted',
-      title: l10n?.worker_businessWorkStarted ?? 'Déneigement commencé',
-      message: l10n?.worker_businessWorkStartedBody ??
-          'Le déneigement de votre véhicule a commencé',
-    );
-  }
-
-  /// Notifie le client que le travail est terminé
-  Future<bool> notifyClientWorkCompleted(
-    String reservationId, {
-    String? photoUrl,
-    AppLocalizations? l10n,
-  }) async {
-    return sendNotificationToClient(
-      reservationId: reservationId,
-      type: 'workCompleted',
-      title: l10n?.worker_businessWorkCompleted ?? 'Déneigement terminé!',
-      message:
-          l10n?.worker_businessWorkCompletedBody ?? 'Votre véhicule est prêt',
-      metadata: photoUrl != null ? {'photoUrl': photoUrl} : null,
-    );
-  }
-
-  /// Envoie un message au client
-  Future<bool> sendMessageToClient(
-    String reservationId,
-    String message, {
-    AppLocalizations? l10n,
-  }) async {
-    return sendNotificationToClient(
-      reservationId: reservationId,
-      type: 'workerMessage',
-      title: l10n?.worker_businessWorkerMessage ?? 'Message du déneigeur',
-      message: message,
     );
   }
 

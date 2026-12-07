@@ -3,7 +3,6 @@ import '../../../../core/errors/exceptions.dart';
 import '../../../../core/errors/failures.dart';
 import '../../domain/entities/payment.dart';
 import '../../domain/entities/payment_method.dart';
-import '../../domain/entities/refund.dart';
 import '../../domain/repositories/payment_repository.dart';
 import '../datasources/payment_remote_datasource.dart';
 
@@ -83,44 +82,6 @@ class PaymentRepositoryImpl implements PaymentRepository {
     try {
       await remoteDataSource.setDefaultPaymentMethod(paymentMethodId);
       return const Right(null);
-    } on NetworkException catch (e) {
-      return Left(NetworkFailure(message: e.message));
-    } on ServerException catch (e) {
-      return Left(ServerFailure(message: e.message));
-    } catch (e) {
-      return Left(ServerFailure(message: 'Erreur inattendue: ${e.toString()}'));
-    }
-  }
-
-  @override
-  Future<Either<Failure, Refund>> processRefund({
-    required String reservationId,
-    double? amount,
-    required RefundReason reason,
-    String? note,
-  }) async {
-    try {
-      final refund = await remoteDataSource.processRefund(
-        reservationId: reservationId,
-        amount: amount,
-        reason: reason,
-        note: note,
-      );
-      return Right(refund);
-    } on NetworkException catch (e) {
-      return Left(NetworkFailure(message: e.message));
-    } on ServerException catch (e) {
-      return Left(ServerFailure(message: e.message));
-    } catch (e) {
-      return Left(ServerFailure(message: 'Erreur inattendue: ${e.toString()}'));
-    }
-  }
-
-  @override
-  Future<Either<Failure, Refund>> getRefundStatus(String refundId) async {
-    try {
-      final refund = await remoteDataSource.getRefundStatus(refundId);
-      return Right(refund);
     } on NetworkException catch (e) {
       return Left(NetworkFailure(message: e.message));
     } on ServerException catch (e) {

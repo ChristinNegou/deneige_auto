@@ -140,8 +140,19 @@ const reservationSchema = new mongoose.Schema({
     },
     paymentStatus: {
         type: String,
-        enum: ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'],
+        // pending_refund : annulee, remboursement Stripe a refaire (echec)
+        enum: ['pending', 'paid', 'failed', 'pending_refund', 'refunded', 'partially_refunded'],
         default: 'pending',
+    },
+    // Decomposition du prix paye (calculee par le serveur a la creation).
+    // Absente des anciennes reservations : leur part reste 75 % du total.
+    pricing: {
+        subtotal: { type: Number, default: null },     // prix du service, partage 75/25
+        serviceFee: { type: Number, default: null },   // plateforme
+        insuranceFee: { type: Number, default: null }, // plateforme
+        taxAmount: { type: Number, default: null },    // reversee a l'Etat
+        taxRate: { type: Number, default: null },
+        provinceCode: { type: String, default: null },
     },
     paymentIntentId: {
         type: String,
@@ -248,8 +259,9 @@ const reservationSchema = new mongoose.Schema({
     payout: {
         status: {
             type: String,
-            // reversed : part reprise apres un litige ; cancelled : plus rien a verser
-            enum: ['pending', 'pending_account', 'pending_payment', 'processing', 'completed', 'paid', 'failed', 'reversed', 'cancelled'],
+            // reversed : part reprise apres un litige ; cancelled : plus rien a verser ;
+            // held : bloque par une contestation de carte (Stripe)
+            enum: ['pending', 'pending_account', 'pending_payment', 'processing', 'completed', 'paid', 'failed', 'reversed', 'cancelled', 'held'],
             default: 'pending',
         },
         workerAmount: {
@@ -344,6 +356,11 @@ const reservationSchema = new mongoose.Schema({
     dispatch: {
         notifiedWorkers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
         clientAlertedAt: { type: Date, default: null },
+        // Travail commence mais pas termine apres l'heure limite : signale
+        // une seule fois au deneigeur et aux admins (jamais annule d'office)
+        overdueFlaggedAt: { type: Date, default: null },
+        // Rappel "heure limite proche" envoye au deneigeur (une seule fois)
+        deadlineReminderSentAt: { type: Date, default: null },
     },
 
     // Worker tracking timestamps
@@ -577,28 +594,6 @@ const reservationSchema = new mongoose.Schema({
             default: false,
         },
         reasoning: String,
-    },
-
-    // Pricing dynamique IA
-    pricing: {
-        basePrice: Number,
-        snowMultiplier: Number,
-        urgencyMultiplier: Number,
-        demandMultiplier: Number,
-        locationMultiplier: Number,
-        calculatedPrice: Number,
-        suggestedPrice: Number,
-        priceRange: {
-            min: Number,
-            max: Number,
-        },
-        reasoning: String,
-        clientAcceptedPrice: Number,
-        adjustments: [{
-            type: { type: String },
-            amount: Number,
-            reason: String,
-        }],
     },
 }, {
     timestamps: true,

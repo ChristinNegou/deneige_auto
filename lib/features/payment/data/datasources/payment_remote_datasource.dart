@@ -1,10 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/errors/exceptions.dart';
-import '../../domain/entities/refund.dart';
 import '../models/payment_model.dart';
 import '../models/payment_method_model.dart';
-import '../models/refund_model.dart';
 
 /// Contrat du datasource distant pour les opérations de paiement.
 /// Gère l'historique des paiements, les méthodes Stripe et les remboursements.
@@ -19,14 +17,6 @@ abstract class PaymentRemoteDataSource {
   });
   Future<void> deletePaymentMethod(String paymentMethodId);
   Future<void> setDefaultPaymentMethod(String paymentMethodId);
-
-  Future<RefundModel> processRefund({
-    required String reservationId,
-    double? amount,
-    required RefundReason reason,
-    String? note,
-  });
-  Future<RefundModel> getRefundStatus(String refundId);
 }
 
 /// Implémentation du datasource distant pour les paiements via l'API REST.
@@ -192,71 +182,6 @@ class PaymentRemoteDataSourceImpl implements PaymentRemoteDataSource {
       }
     } on DioException catch (e) {
       throw NetworkException(message: e.message ?? 'Erreur réseau');
-    }
-  }
-
-  @override
-  Future<RefundModel> processRefund({
-    required String reservationId,
-    double? amount,
-    required RefundReason reason,
-    String? note,
-  }) async {
-    try {
-      final response = await dio.post(
-        '/payments/refunds',
-        data: {
-          'reservationId': reservationId,
-          'amount': amount,
-          'reason': _refundReasonToString(reason),
-          'note': note,
-        },
-      );
-
-      if (response.statusCode == 200 && response.data['success'] == true) {
-        return RefundModel.fromStripeJson(response.data['refund']);
-      } else {
-        throw ServerException(
-          message: response.data['message'] ?? 'Erreur lors du remboursement',
-          statusCode: response.statusCode,
-        );
-      }
-    } on DioException catch (e) {
-      throw NetworkException(message: e.message ?? 'Erreur réseau');
-    }
-  }
-
-  @override
-  Future<RefundModel> getRefundStatus(String refundId) async {
-    try {
-      final response = await dio.get('/payments/refunds/$refundId');
-
-      if (response.statusCode == 200 && response.data['success'] == true) {
-        return RefundModel.fromStripeJson(response.data['refund']);
-      } else {
-        throw ServerException(
-          message: 'Erreur lors de la récupération du statut',
-          statusCode: response.statusCode,
-        );
-      }
-    } on DioException catch (e) {
-      throw NetworkException(message: e.message ?? 'Erreur réseau');
-    }
-  }
-
-  /// Convertit l'enum RefundReason en chaîne attendue par l'API Stripe.
-  String _refundReasonToString(RefundReason reason) {
-    switch (reason) {
-      case RefundReason.requestedByCustomer:
-        return 'requested_by_customer';
-      case RefundReason.duplicate:
-        return 'duplicate';
-      case RefundReason.fraudulent:
-        return 'fraudulent';
-      case RefundReason.serviceCanceled:
-        return 'requested_by_customer';
-      case RefundReason.other:
-        return 'requested_by_customer';
     }
   }
 }

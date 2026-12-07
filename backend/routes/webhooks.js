@@ -11,6 +11,7 @@ const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { payoutReservation, payoutTip, recordPaidTip } = require('../services/payoutService');
+const { handleStripeDispute } = require('../controllers/disputeController');
 
 // --- Fonction utilitaire de versement ---
 
@@ -42,7 +43,7 @@ const WEBHOOK_SECRET_CONNECT = process.env.STRIPE_WEBHOOK_SECRET_CONNECT;
  * Point d'entrée pour tous les événements Stripe (paiements, Connect, transferts, litiges).
  * La signature est vérifiée via STRIPE_WEBHOOK_SECRET et STRIPE_WEBHOOK_SECRET_CONNECT.
  */
-router.post('/stripe', express.raw({ type: 'application/json' }), async (req, res) => {
+const handleStripeWebhook = async (req, res) => {
     const sig = req.headers['stripe-signature'];
 
     let event;
@@ -131,10 +132,16 @@ router.post('/stripe', express.raw({ type: 'application/json' }), async (req, re
             // ============================================
             case 'charge.dispute.created':
                 await handleDisputeCreated(event.data.object);
+                await handleStripeDispute(event.data.object);
+                break;
+
+            case 'charge.dispute.updated':
+                await handleStripeDispute(event.data.object);
                 break;
 
             case 'charge.dispute.closed':
                 await handleDisputeClosed(event.data.object);
+                await handleStripeDispute(event.data.object);
                 break;
 
             // ============================================
@@ -154,7 +161,9 @@ router.post('/stripe', express.raw({ type: 'application/json' }), async (req, re
         // Retourner 200 pour éviter les retries Stripe - ne jamais exposer les erreurs
         res.json({ received: true });
     }
-});
+};
+
+router.post('/stripe', express.raw({ type: 'application/json' }), handleStripeWebhook);
 
 // --- Gestionnaires d'événements de paiement ---
 
@@ -201,7 +210,7 @@ async function handlePaymentIntentSucceeded(paymentIntent) {
                 type: 'payment_success',
                 title: 'Paiement confirmé',
                 message: 'Votre paiement a été confirmé avec succès.',
-                data: { reservationId: reservation._id },
+                reservationId: reservation._id,
             });
         }
     }
@@ -241,7 +250,7 @@ async function handlePaymentIntentFailed(paymentIntent) {
             type: 'payment_failed',
             title: 'Échec du paiement',
             message: 'Votre paiement a échoué. Veuillez réessayer.',
-            data: { reservationId: reservation._id },
+            reservationId: reservation._id,
         });
     }
 }
@@ -354,7 +363,7 @@ async function handleTransferFailed(transfer) {
             type: 'payout_failed',
             title: 'Échec du transfert',
             message: 'Le transfert de vos gains a échoué. Notre équipe va investiguer.',
-            data: { reservationId: reservation._id, transferId: transfer.id },
+            reservationId: reservation._id,
         });
     }
 }
@@ -379,8 +388,8 @@ async function handleDisputeCreated(dispute) {
     reservation.disputeReason = dispute.reason;
     await reservation.save();
 
-    // Bloquer le payout si pas encore effectué
-    if (reservation.payout?.status === 'pending') {
+    // Bloquer le payout si pas encore effectué (quel que soit le motif de l'attente)
+    if (['pending', 'pending_account', 'pending_payment', 'failed'].includes(reservation.payout?.status)) {
         reservation.payout.status = 'held';
         reservation.payout.holdReason = 'dispute';
         await reservation.save();
@@ -396,7 +405,7 @@ async function handleDisputeCreated(dispute) {
             type: 'dispute_created',
             title: 'Litige ouvert',
             message: 'Un litige a été ouvert sur une de vos réservations. Les paiements sont suspendus.',
-            data: { reservationId: reservation._id, disputeId: dispute.id },
+            reservationId: reservation._id,
         });
     }
 }
@@ -410,15 +419,17 @@ async function handleDisputeClosed(dispute) {
     if (!reservation) return;
 
     reservation.disputeStatus = dispute.status;
+    let releasePayout = false;
 
     // Si le dispute est gagné (en faveur du marchand)
     if (dispute.status === 'won') {
         reservation.isDisputed = false;
 
-        // Débloquer le payout si applicable
+        // Débloquer le payout si applicable (versé juste après l'enregistrement)
         if (reservation.payout?.status === 'held') {
             reservation.payout.status = 'pending';
             reservation.payout.holdReason = null;
+            releasePayout = reservation.status === 'completed';
         }
 
         // Notifier le worker
@@ -428,31 +439,39 @@ async function handleDisputeClosed(dispute) {
                 type: 'dispute_won',
                 title: 'Litige résolu',
                 message: 'Le litige a été résolu en votre faveur.',
-                data: { reservationId: reservation._id },
+                reservationId: reservation._id,
             });
         }
     }
-    // Si le dispute est perdu
+    // Contestation perdue : la plateforme absorbe la perte, comme les
+    // plateformes de livraison et de transport. Le travail a ete fait et
+    // prouve (photo) : le deneigeur garde sa part, un versement retenu est
+    // debloque. Un admin examine le cas et, si le deneigeur est en faute,
+    // ouvre un litige interne (qui reprend sa part au besoin).
     else if (dispute.status === 'lost') {
-        // Annuler le payout
-        if (reservation.payout) {
-            reservation.payout.status = 'cancelled';
-            reservation.payout.cancelledReason = 'dispute_lost';
+        if (reservation.payout?.status === 'held') {
+            reservation.payout.status = 'pending';
+            reservation.payout.holdReason = null;
+            releasePayout = reservation.status === 'completed';
         }
 
-        // Notifier le worker
-        if (reservation.workerId) {
-            await Notification.create({
-                userId: reservation.workerId,
-                type: 'dispute_lost',
-                title: 'Litige perdu',
-                message: 'Le litige a été perdu. Le paiement a été annulé.',
-                data: { reservationId: reservation._id },
-            });
-        }
+        const admins = await User.find({ role: 'admin' }).select('_id').lean();
+        await Promise.all(admins.map((admin) => Notification.createNotification({
+            userId: admin._id,
+            type: 'systemNotification',
+            title: 'Contestation de carte perdue',
+            message: `Réservation #${reservation._id.toString().slice(-6)} : ${(dispute.amount / 100).toFixed(2)} $ repris par la banque du client (motif : ${dispute.reason || 'non précisé'}). Vérifiez si le déneigeur est en faute.`,
+            reservationId: reservation._id,
+            priority: 'high',
+        }).catch((err) => console.error('⚠️ Alerte admin non envoyée:', err.message))));
     }
 
     await reservation.save();
+
+    if (releasePayout) {
+        const result = await processWorkerPayout(reservation);
+        console.log(`💰 Payout released after won dispute: ${result.transferId || result.error}`);
+    }
 }
 
 // --- Gestionnaires d'événements de remboursement ---
@@ -474,7 +493,7 @@ async function handleChargeRefunded(charge) {
         reservation.paymentStatus = 'partially_refunded';
     }
 
-    reservation.refundedAmount = totalRefunded;
+    reservation.refundAmount = totalRefunded;
     reservation.refundedAt = new Date();
     await reservation.save();
 
@@ -482,3 +501,4 @@ async function handleChargeRefunded(charge) {
 }
 
 module.exports = router;
+module.exports.handleStripeWebhook = handleStripeWebhook;

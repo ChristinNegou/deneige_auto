@@ -2408,7 +2408,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faq_a8 =>
-      'Yes, you can cancel your reservation under the following conditions:\n• More than 24h before: full refund\n• Between 12h and 24h before: 50% refund\n• Less than 12h before: no refund';
+      'Yes. The refund depends on how far the work has progressed:\n• Before the snow remover is on the way: full refund\n• Snow remover on the way: 50% refund\n• Work started: no refund';
 
   @override
   String get faq_q9 => 'How do I know when the snow worker arrives?';
@@ -2604,7 +2604,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wfaq_a9 =>
-      'You can cancel a job before starting the work. Go to the job details and tap \"Cancel\". Note: frequent cancellations may affect your score and visibility.';
+      'Open the job details and tap \"Cancel\", with a reason. The job is offered to another snow remover, or the client is refunded if it is too late. Each cancellation counts toward your reliability: 1 point before you are on the way, 2 points after, 3 points for a job never done. At 3 points over 30 days: warning; at 6 points: 7-day suspension (30 days if it happens again within 90 days).';
 
   @override
   String get wfaq_q10 => 'What if I can\'t find the vehicle?';
@@ -2639,7 +2639,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wfaq_a14 =>
-      'Your earnings depend on the type of service (standard snow removal, with options), vehicle size and distance. You see the exact amount before accepting each job. Deneige Auto takes a 15% commission.';
+      'Your earnings depend on the type of service (standard snow removal, with options), vehicle size and distance. You see the exact amount before accepting each job. You receive 75% of the snow removal price; taxes and service fees are not shared. Tips are 100% yours.';
 
   @override
   String get wfaq_q15 => 'How do tips work?';
@@ -3670,7 +3670,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dispute_reportAutoConfirmed =>
-      'Your report has been automatically confirmed. A refund will be processed.';
+      'No-show confirmed: your reservation is cancelled and fully refunded.';
 
   @override
   String get dispute_reportNoShow => 'Report no-show';
@@ -4802,7 +4802,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workerFaq_a9 =>
-      'You can cancel a job before starting the work. Go to the job details and tap \"Cancel\". Warning: frequent cancellations may affect your score and visibility.';
+      'Open the job details and tap \"Cancel\", with a reason. The job is offered to another snow remover, or the client is refunded if it is too late. Each cancellation counts toward your reliability: 1 point before you are on the way, 2 points after, 3 points for a job never done. At 3 points over 30 days: warning; at 6 points: 7-day suspension (30 days if it happens again within 90 days).';
 
   @override
   String get workerFaq_q10 => 'What if I can\'t find the vehicle?';
@@ -4837,7 +4837,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workerFaq_a14 =>
-      'Your earnings depend on the type of service (standard snow removal, with options), vehicle size, and distance. You see the exact amount before accepting each job. Deneige Auto charges a 15% commission.';
+      'Your earnings depend on the type of service (standard snow removal, with options), vehicle size and distance. You see the exact amount before accepting each job. You receive 75% of the snow removal price; taxes and service fees are not shared. Tips are 100% yours.';
 
   @override
   String get workerFaq_q15 => 'How do tips work?';

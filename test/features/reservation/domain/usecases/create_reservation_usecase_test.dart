@@ -61,6 +61,7 @@ void main() {
             latitude: any(named: 'latitude'),
             longitude: any(named: 'longitude'),
             address: any(named: 'address'),
+            provinceCode: any(named: 'provinceCode'),
           )).thenAnswer((_) async => Right(tReservation));
 
       // Act
@@ -83,40 +84,38 @@ void main() {
           )).called(1);
     });
 
-    test('should return ValidationFailure when departure time is too soon',
+    test('leaves the departure check to the server once the client has paid',
         () async {
-      // Arrange
+      // Le client vient de payer : un refus local le laisserait debite sans
+      // reservation, alors que le serveur rembourse s'il refuse.
       final params = createValidParams(
-        departureTime:
-            DateTime.now().add(const Duration(minutes: 30)), // Too soon
+        departureTime: DateTime.now().add(const Duration(minutes: 50)),
       );
+      when(() => mockRepository.createReservation(
+                vehicleId: any(named: 'vehicleId'),
+                parkingSpotId: any(named: 'parkingSpotId'),
+                departureTime: any(named: 'departureTime'),
+                deadlineTime: any(named: 'deadlineTime'),
+                serviceOptions: any(named: 'serviceOptions'),
+                snowDepthCm: any(named: 'snowDepthCm'),
+                totalPrice: any(named: 'totalPrice'),
+                paymentMethod: any(named: 'paymentMethod'),
+                paymentIntentId: any(named: 'paymentIntentId'),
+                latitude: any(named: 'latitude'),
+                longitude: any(named: 'longitude'),
+                address: any(named: 'address'),
+                provinceCode: any(named: 'provinceCode'),
+              ))
+          .thenAnswer(
+              (_) async => const Left(ServerFailure(message: 'trop tôt')));
 
-      // Act
       final result = await usecase(params);
 
-      // Assert
       expect(result.isLeft(), true);
       result.fold(
-        (failure) {
-          expect(failure, isA<ValidationFailure>());
-          expect(failure.message,
-              contains('${AppConfig.minReservationTimeMinutes}'));
-        },
+        (failure) => expect(failure, isA<ServerFailure>()),
         (_) => fail('Should be Left'),
       );
-      verifyNever(() => mockRepository.createReservation(
-            vehicleId: any(named: 'vehicleId'),
-            parkingSpotId: any(named: 'parkingSpotId'),
-            departureTime: any(named: 'departureTime'),
-            deadlineTime: any(named: 'deadlineTime'),
-            serviceOptions: any(named: 'serviceOptions'),
-            snowDepthCm: any(named: 'snowDepthCm'),
-            totalPrice: any(named: 'totalPrice'),
-            paymentMethod: any(named: 'paymentMethod'),
-            latitude: any(named: 'latitude'),
-            longitude: any(named: 'longitude'),
-            address: any(named: 'address'),
-          ));
     });
 
     test('should return ValidationFailure when price is zero or negative',
@@ -153,6 +152,7 @@ void main() {
             latitude: any(named: 'latitude'),
             longitude: any(named: 'longitude'),
             address: any(named: 'address'),
+            provinceCode: any(named: 'provinceCode'),
           )).thenAnswer((_) async => const Left(serverFailure));
 
       // Act

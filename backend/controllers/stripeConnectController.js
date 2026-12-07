@@ -320,7 +320,7 @@ exports.getPlatformFeeConfig = async (req, res) => {
         success: true,
         platformFeePercent: PLATFORM_FEE_PERCENT,
         workerPercent: 1 - PLATFORM_FEE_PERCENT,
-        description: `La plateforme retient ${PLATFORM_FEE_PERCENT * 100}% sur chaque transaction. Vous recevez ${(1 - PLATFORM_FEE_PERCENT) * 100}% du montant payé par le client.`,
+        description: `Vous recevez ${(1 - PLATFORM_FEE_PERCENT) * 100}% du prix du déneigement, plus 100% des pourboires. Les taxes (reversées à l’État) et les frais de service et d’assurance ne sont pas partagés.`,
     });
 };
 

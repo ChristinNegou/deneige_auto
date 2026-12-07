@@ -8,15 +8,16 @@ const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/auth');
 const Reservation = require('../models/Reservation');
-const { notifyNearbyWorkers } = require('../services/dispatchService');
+const { notifyNearbyWorkers, formatTime } = require('../services/dispatchService');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const ParkingSpot = require('../models/ParkingSpot');
-const { minimumTotal } = require('../services/pricingService');
+const { minimumTotal, priceBreakdown, provinceFromAddress, workerShareOf } = require('../services/pricingService');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { recordPaidTip } = require('../services/payoutService');
-const { PLATFORM_FEE_PERCENT, WORKER_PERCENT, CANCELLATION_POLICY } = require('../config/constants');
+const { recordPaidTip, chargeIdOf } = require('../services/payoutService');
+const { CANCELLATION_POLICY, RELIABILITY } = require('../config/constants');
+const { recordIncident, cancellationKind } = require('../services/workerReliabilityService');
 const { safeNotify } = require('../utils/errorHandler');
 
 // --- Liste et détails des réservations ---
@@ -187,13 +188,20 @@ const failCreation = async (res, req, status, message, code) => {
     });
 };
 
+/** Voiture prete 30 min avant le depart (heure limite du deneigeur). */
+const READY_BEFORE_DEPARTURE_MINUTES = 30;
+/** Temps minimum laisse aux deneigeurs entre la reservation et l'heure limite. */
+const MIN_WORKER_LEAD_MINUTES = 15;
+/** Horizon de reservation de l'app (30 jours), plus une journee de marge. */
+const MAX_BOOKING_DAYS = 31;
+
 /**
  * POST /api/reservations
  * Crée une nouvelle réservation de déneigement avec localisation GPS obligatoire.
  * Gère les places de parking manuelles, personnalisées et par référence.
  * @param {string} req.body.vehicleId - ID du véhicule
  * @param {string} req.body.departureTime - Heure de départ (ISO 8601)
- * @param {string} req.body.deadlineTime - Heure limite (ISO 8601)
+ * L'heure limite est calculee par le serveur (30 min avant le depart).
  * @param {number} req.body.latitude - Latitude GPS (obligatoire)
  * @param {number} req.body.longitude - Longitude GPS (obligatoire)
  * @param {number} req.body.totalPrice - Prix total
@@ -207,12 +215,12 @@ router.post('/', protect, async (req, res) => {
             parkingSpotNumber, // ✅ Ajouté ici
             customLocation,
             departureTime,
-            deadlineTime,
             serviceOptions,
             snowDepthCm,
             totalPrice,
             paymentMethod,
             paymentIntentId, // ✅ ID du paiement Stripe
+            provinceCode, // Province des taxes (detectee par l'app)
             // Localisation GPS pour le système déneigeur
             latitude,
             longitude,
@@ -271,6 +279,25 @@ router.post('/', protect, async (req, res) => {
             return failCreation(res, req, 400, 'Véhicule introuvable.', 'VEHICLE_NOT_FOUND');
         }
 
+        // Horaire : l'heure limite (voiture prete) est toujours 30 min avant le
+        // depart, comme dans l'app. Le client choisit son depart au moins 1 h
+        // a l'avance ; la marge couvre le temps passe a payer.
+        const departure = new Date(departureTime);
+        const now = Date.now();
+        const deadline = new Date(departure.getTime() - READY_BEFORE_DEPARTURE_MINUTES * 60 * 1000);
+        if (Number.isNaN(departure.getTime())) {
+            return failCreation(res, req, 400, 'L’heure de départ est invalide.', 'INVALID_DEPARTURE');
+        }
+        if (deadline.getTime() < now + MIN_WORKER_LEAD_MINUTES * 60 * 1000) {
+            return failCreation(res, req, 400,
+                'L’heure de départ est trop proche pour qu’un déneigeur ait le temps de venir. Choisissez un départ plus tard.',
+                'DEPARTURE_TOO_SOON');
+        }
+        if (departure.getTime() > now + MAX_BOOKING_DAYS * 24 * 60 * 60 * 1000) {
+            return failCreation(res, req, 400,
+                `Le départ doit être dans les ${MAX_BOOKING_DAYS} prochains jours.`, 'DEPARTURE_TOO_FAR');
+        }
+
         // Le prix vient de l'application : on refuse un montant sous le plancher
         const parkingSpotDoc = finalParkingSpotId
             ? await ParkingSpot.findById(finalParkingSpotId).lean().catch(() => null)
@@ -307,12 +334,14 @@ router.post('/', protect, async (req, res) => {
             parkingSpot: finalParkingSpotId,
             parkingSpotNumber: finalParkingSpotNumber,
             customLocation: finalCustomLocation,
-            departureTime: new Date(departureTime),
-            deadlineTime: new Date(deadlineTime),
+            departureTime: departure,
+            deadlineTime: deadline,
             serviceOptions: serviceOptions || [],
             snowDepthCm,
             basePrice: totalPrice,
             totalPrice,
+            // Le code postal de l'adresse prime sur la province envoyee par l'app
+            pricing: priceBreakdown(Number(totalPrice), provinceFromAddress(address) || provinceCode),
             paymentMethod,
             paymentIntentId: paymentIntentId || null,
             paymentStatus: paymentIntentId ? 'paid' : 'pending',
@@ -432,7 +461,6 @@ router.put('/:id', protect, async (req, res) => {
             parkingSpotId,
             parkingSpotNumber,
             departureTime,
-            deadlineTime,
             serviceOptions,
             latitude,
             longitude,
@@ -498,9 +526,8 @@ router.put('/:id', protect, async (req, res) => {
                 });
             }
             reservation.departureTime = departure;
-            reservation.deadlineTime = deadlineTime
-                ? new Date(deadlineTime)
-                : new Date(departure.getTime() - 30 * 60 * 1000);
+            // Toujours 30 min avant le depart, comme a la creation
+            reservation.deadlineTime = new Date(departure.getTime() - READY_BEFORE_DEPARTURE_MINUTES * 60 * 1000);
         }
 
         reservation.vehicle = next.vehicle._id;
@@ -552,240 +579,10 @@ router.put('/:id', protect, async (req, res) => {
     }
 });
 
-// --- Annulation simple ---
-
-/**
- * DELETE /api/reservations/:id
- * Annule une réservation (statut pending ou assigned uniquement).
- * @param {string} [req.body.reason] - Raison de l'annulation
- */
-router.delete('/:id', protect, async (req, res) => {
-    try {
-        const { reason } = req.body;
-
-        const reservation = await Reservation.findOneAndUpdate(
-            {
-                _id: req.params.id,
-                userId: req.user.id,
-                status: { $in: ['pending', 'assigned'] },
-            },
-            {
-                status: 'cancelled',
-                cancelledAt: new Date(),
-                cancelReason: reason || 'Annulée par l\'utilisateur',
-            },
-            { new: true }
-        );
-
-        if (!reservation) {
-            return res.status(404).json({
-                success: false,
-                message: 'Réservation non trouvée ou ne peut pas être annulée',
-            });
-        }
-
-        // Envoyer notification d'annulation
-        await Notification.notifyReservationCancelled(
-            reservation,
-            reason || 'Annulée par l\'utilisateur'
-        );
-
-        res.status(200).json({
-            success: true,
-            reservation,
-            message: 'Réservation annulée avec succès',
-        });
-    } catch (error) {
-        console.error('Erreur lors de l\'annulation de la réservation:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erreur lors de l\'annulation de la réservation',
-        });
-    }
-});
-
-// --- Assignation et progression du travail ---
-
-/**
- * PATCH /api/reservations/:id/assign
- * Assigne le déneigeur authentifié à une réservation (mise à jour atomique).
- * Vérifie la limite de jobs actifs du déneigeur.
- */
-router.patch('/:id/assign', protect, async (req, res) => {
-    try {
-        // Vérifier que le worker n'a pas trop de jobs actifs
-        const activeJobsCount = await Reservation.countDocuments({
-            workerId: req.user.id,
-            status: { $in: ['assigned', 'enRoute', 'inProgress'] },
-        });
-
-        const worker = await User.findById(req.user.id);
-        const maxActiveJobs = worker?.workerProfile?.maxActiveJobs || 3;
-
-        if (activeJobsCount >= maxActiveJobs) {
-            return res.status(400).json({
-                success: false,
-                message: `Vous avez déjà ${maxActiveJobs} jobs actifs. Complétez-en un avant d'en accepter un nouveau.`,
-            });
-        }
-
-        // Atomic update: seulement si le job est pending et non assigné
-        const reservation = await Reservation.findOneAndUpdate(
-            {
-                _id: req.params.id,
-                status: 'pending',
-                workerId: null, // Empêche la double assignation
-            },
-            {
-                workerId: req.user.id,
-                status: 'assigned',
-                assignedAt: new Date(),
-            },
-            { new: true }
-        ).populate('userId', 'firstName lastName');
-
-        if (!reservation) {
-            // Vérifier si le job existe mais est déjà pris
-            const existingJob = await Reservation.findById(req.params.id);
-            if (existingJob && existingJob.workerId) {
-                return res.status(409).json({
-                    success: false,
-                    message: 'Ce job a déjà été accepté par un autre déneigeur',
-                });
-            }
-            return res.status(404).json({
-                success: false,
-                message: 'Réservation non trouvée ou non disponible',
-            });
-        }
-
-        // Envoyer notification au client
-        await Notification.notifyReservationAssigned(reservation, req.user);
-
-        res.status(200).json({
-            success: true,
-            reservation,
-            message: 'Réservation assignée avec succès',
-        });
-    } catch (error) {
-        console.error('Erreur lors de l\'assignation:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erreur lors de l\'assignation',
-        });
-    }
-});
-
-/**
- * PATCH /api/reservations/:id/en-route
- * Notifie le client que le déneigeur est en route.
- */
-router.patch('/:id/en-route', protect, async (req, res) => {
-    try {
-        const reservation = await Reservation.findOne({
-            _id: req.params.id,
-            workerId: req.user.id,
-        });
-
-        if (!reservation) {
-            return res.status(404).json({
-                success: false,
-                message: 'Réservation non trouvée',
-            });
-        }
-
-        // Envoyer notification au client
-        await Notification.notifyWorkerEnRoute(reservation, req.user);
-
-        res.status(200).json({
-            success: true,
-            message: 'Notification envoyée',
-        });
-    } catch (error) {
-        console.error('Erreur:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erreur lors de l\'envoi de la notification',
-        });
-    }
-});
-
-/**
- * PATCH /api/reservations/:id/start
- * Passe la réservation au statut 'inProgress' et notifie le client.
- */
-router.patch('/:id/start', protect, async (req, res) => {
-    try {
-        const reservation = await Reservation.findOneAndUpdate(
-            {
-                _id: req.params.id,
-                workerId: req.user.id,
-            },
-            {
-                status: 'inProgress',
-            },
-            { new: true }
-        );
-
-        if (!reservation) {
-            return res.status(404).json({
-                success: false,
-                message: 'Réservation non trouvée',
-            });
-        }
-
-        // Envoyer notification au client
-        await Notification.notifyWorkStarted(reservation, req.user);
-
-        res.status(200).json({
-            success: true,
-            reservation,
-            message: 'Travail démarré',
-        });
-    } catch (error) {
-        console.error('Erreur:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erreur lors du démarrage',
-        });
-    }
-});
-
-// --- Complétion et paiement ---
-// La fin d'un deneigement passe par PATCH /api/workers/jobs/:id/complete
-// (photo obligatoire, versement via services/payoutService).
-
-/**
- * POST /api/reservations/create-intent
- * Crée un Payment Intent Stripe pour le paiement d'une réservation.
- * @param {number} req.body.amount - Montant en dollars CAD
- * @returns {Object} clientSecret et paymentIntentId
- */
-router.post('/create-intent', protect, async (req, res) => {
-    try {
-        const { amount } = req.body; // Montant en dollars
-
-        const paymentIntent = await stripe.paymentIntents.create({
-            amount: Math.round(amount * 100), // Stripe utilise les cents
-            currency: 'cad',
-            metadata: {
-                userId: req.user.id,
-            },
-        });
-
-        res.status(200).json({
-            success: true,
-            clientSecret: paymentIntent.client_secret,
-            paymentIntentId: paymentIntent.id,
-        });
-    } catch (error) {
-        console.error('Erreur Stripe:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erreur lors du traitement du paiement',
-        });
-    }
-});
+// --- Progression du travail ---
+// Acceptation, en route, debut et fin passent par /api/workers/jobs/:id/*
+// (roles, verification, paiement et statut controles). Le paiement passe
+// par /api/payments/create-intent. L'annulation client est plus bas.
 
 // --- Logique métier d'annulation ---
 
@@ -802,8 +599,8 @@ const VALID_WORKER_CANCELLATION_REASONS = [
 
 /**
  * PATCH /api/reservations/:id/cancel-by-worker
- * Annulation par le déneigeur avec suivi des avertissements et pénalités.
- * Requiert une raison valable. Limite de 3 annulations avant suspension.
+ * Annulation par le déneigeur. Requiert une raison valable ; compte dans
+ * sa fiabilite (points sur 30 jours, services/workerReliabilityService).
  * @param {string} req.body.reason - Code de raison (ex: vehicle_breakdown, medical_emergency)
  * @param {string} [req.body.details] - Détails supplémentaires
  */
@@ -819,23 +616,8 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
             });
         }
 
-        // Vérifier si le déneigeur est suspendu
-        const worker = await User.findById(req.user.id);
-        if (worker.workerProfile?.isSuspended) {
-            const suspendedUntil = worker.workerProfile.suspendedUntil;
-            if (suspendedUntil && new Date() < suspendedUntil) {
-                return res.status(403).json({
-                    success: false,
-                    message: `Votre compte est suspendu jusqu'au ${suspendedUntil.toLocaleDateString('fr-CA')}`,
-                    suspendedUntil,
-                });
-            }
-            // Lever la suspension si elle est expirée
-            worker.workerProfile.isSuspended = false;
-            worker.workerProfile.suspendedUntil = null;
-            worker.workerProfile.suspensionReason = null;
-            await worker.save();
-        }
+        // Un deneigeur suspendu peut toujours rendre un travail deja accepte :
+        // mieux vaut le liberer tout de suite que le laisser expirer.
 
         // Valider la raison
         if (!reasonCode || !VALID_WORKER_CANCELLATION_REASONS.includes(reasonCode)) {
@@ -871,94 +653,122 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
             ? `${reason || 'Autre raison'}: ${description}`
             : reason || reasonCode;
 
-        // Mettre à jour la réservation
-        reservation.status = 'cancelled';
-        reservation.cancelledAt = new Date();
-        reservation.cancelledBy = 'worker';
-        reservation.cancelReason = fullReason;
-        reservation.workerId = null; // Libérer la réservation pour un autre déneigeur
+        // Le client a paye : sa reservation ne doit pas disparaitre avec le
+        // deneigeur. S'il reste du temps avant l'heure limite, elle redevient
+        // ouverte pour un autre deneigeur ; sinon elle est annulee et remboursee.
+        const now = new Date();
+        const reopen = reservation.paymentStatus === 'paid'
+            && reservation.deadlineTime && reservation.deadlineTime > now;
 
-        // Réinitialiser pour permettre une nouvelle assignation
-        reservation.assignedAt = null;
-        reservation.workerEnRouteAt = null;
-        reservation.startedAt = null;
-
-        await reservation.save();
-
-        // Mettre à jour le profil du déneigeur
-        worker.workerProfile.totalCancellations = (worker.workerProfile.totalCancellations || 0) + 1;
-        worker.workerProfile.cancellationHistory = worker.workerProfile.cancellationHistory || [];
-        worker.workerProfile.cancellationHistory.push({
-            reservationId: reservation._id,
-            reason: fullReason,
-            cancelledAt: new Date(),
-        });
-
-        // Calculer les conséquences
-        let consequence = null;
-        const totalCancellations = worker.workerProfile.totalCancellations;
-
-        if (totalCancellations >= CANCELLATION_POLICY.SUSPENSION_THRESHOLD) {
-            // Suspension
-            const suspendedUntil = new Date();
-            suspendedUntil.setDate(suspendedUntil.getDate() + CANCELLATION_POLICY.SUSPENSION_DAYS);
-
-            worker.workerProfile.isSuspended = true;
-            worker.workerProfile.suspendedUntil = suspendedUntil;
-            worker.workerProfile.suspensionReason = `Trop d'annulations (${totalCancellations})`;
-            worker.workerProfile.warningCount = 0; // Reset après suspension
-
-            consequence = {
-                type: 'suspension',
-                message: `Votre compte a été suspendu pour ${CANCELLATION_POLICY.SUSPENSION_DAYS} jours en raison de trop d'annulations`,
-                suspendedUntil,
+        const update = reopen
+            ? {
+                $set: {
+                    status: 'pending',
+                    workerId: null,
+                    assignedAt: null,
+                    workerEnRouteAt: null,
+                    workerArrivedAt: null,
+                    startedAt: null,
+                    estimatedArrivalTime: null,
+                    // Nouvelle alerte au client si personne ne reprend la demande
+                    'dispatch.clientAlertedAt': null,
+                    'dispatch.deadlineReminderSentAt': null,
+                },
+                // Le deneigeur qui se desiste n'est pas re-sollicite
+                $addToSet: { 'dispatch.notifiedWorkers': req.user._id },
+            }
+            : {
+                $set: {
+                    status: 'cancelled',
+                    cancelledAt: now,
+                    cancelledBy: 'worker',
+                    cancelReason: fullReason,
+                    workerId: null,
+                },
             };
-        } else if (totalCancellations >= CANCELLATION_POLICY.WARNING_THRESHOLD) {
-            // Avertissement
-            worker.workerProfile.warningCount = (worker.workerProfile.warningCount || 0) + 1;
 
-            const remainingBeforeSuspension = CANCELLATION_POLICY.SUSPENSION_THRESHOLD - totalCancellations;
-            consequence = {
-                type: 'warning',
-                message: `Avertissement: Vous avez ${totalCancellations} annulations. Encore ${remainingBeforeSuspension} et votre compte sera suspendu.`,
-                warningCount: worker.workerProfile.warningCount,
-            };
+        // Conditionnel : si le client vient d'annuler, on ne l'ecrase pas
+        const updated = await Reservation.findOneAndUpdate(
+            { _id: reservation._id, workerId: req.user.id, status: reservation.status },
+            update,
+            { new: true },
+        );
+        if (!updated) {
+            return res.status(409).json({
+                success: false,
+                message: 'Cette réservation vient de changer. Rafraîchissez vos travaux.',
+            });
         }
 
-        await worker.save();
+        // Annulee pour de bon : remboursement complet du client
+        let refunded = false;
+        if (!reopen && updated.paymentStatus === 'paid' && updated.paymentIntentId) {
+            try {
+                await stripe.refunds.create(
+                    {
+                        payment_intent: updated.paymentIntentId,
+                        amount: Math.round(updated.totalPrice * 100),
+                        reason: 'requested_by_customer',
+                    },
+                    { idempotencyKey: `worker_cancel_refund_${updated._id}` },
+                );
+                updated.paymentStatus = 'refunded';
+                updated.refundAmount = updated.totalPrice;
+                updated.refundedAt = new Date();
+                refunded = true;
+            } catch (refundError) {
+                console.error('❌ Remboursement après annulation du déneigeur:', refundError.message);
+                // L'admin le relance depuis le site (statut "Remboursement à refaire")
+                updated.paymentStatus = 'pending_refund';
+            }
+            await updated.save();
+        }
 
-        // Notifier le client
-        await Notification.notifyReservationCancelled(
-            reservation,
-            `Annulée par le déneigeur: ${fullReason}`
-        );
+        // Fiabilite : 1 point avant d'etre en route, 2 points ensuite
+        const reliability = await recordIncident(req.user.id, {
+            kind: cancellationKind(reservation.status),
+            reservationId: reservation._id,
+            reason: fullReason,
+        });
+        const consequence = reliability?.consequence || null;
 
-        // Notifier le déneigeur de la conséquence
-        if (consequence) {
-            await Notification.create({
-                userId: worker._id,
-                type: consequence.type === 'suspension' ? 'systemNotification' : 'systemNotification',
-                title: consequence.type === 'suspension' ? '⚠️ Compte suspendu' : '⚠️ Avertissement',
-                message: consequence.message,
+        // Notifier le client (sans faire echouer l'annulation deja enregistree)
+        if (reopen) {
+            await safeNotify(() => Notification.createNotification({
+                userId: updated.userId,
+                type: 'searchingWorker',
+                title: 'Votre déneigeur a dû se désister',
+                message: `Nous cherchons un autre déneigeur pour votre réservation. Si personne ne l’accepte avant ${formatTime(updated.deadlineTime)}, elle sera annulée et remboursée en entier.`,
+                reservationId: updated._id,
                 priority: 'high',
-            });
+            }), 'cancelByWorker:client');
+            // Proposer la demande aux autres deneigeurs proches
+            notifyNearbyWorkers(updated).catch((err) =>
+                console.error('⚠️ Relance des déneigeurs échouée:', err.message));
+        } else {
+            await safeNotify(() => Notification.notifyReservationCancelled(
+                updated,
+                refunded
+                    ? 'Votre déneigeur a dû annuler et il est trop tard pour en trouver un autre. Votre paiement a été remboursé en entier.'
+                    : 'Votre déneigeur a dû annuler et il est trop tard pour en trouver un autre. Votre remboursement complet est en cours.',
+            ), 'cancelByWorker:client');
         }
 
         res.status(200).json({
             success: true,
             message: 'Réservation annulée. Vous ne serez pas payé pour cette tâche.',
             reservation: {
-                id: reservation._id,
-                status: reservation.status,
-                cancelledAt: reservation.cancelledAt,
-                cancelReason: reservation.cancelReason,
+                id: updated._id,
+                // pending : reproposee a d'autres deneigeurs ; cancelled : remboursee
+                status: updated.status,
+                cancelledAt: updated.cancelledAt,
+                cancelReason: fullReason,
             },
             consequence,
-            stats: {
-                totalCancellations: worker.workerProfile.totalCancellations,
-                warningCount: worker.workerProfile.warningCount,
-                isSuspended: worker.workerProfile.isSuspended,
-            },
+            reliability: reliability
+                ? { points: reliability.points, windowPoints: reliability.windowPoints }
+                : null,
+            stats: reliability?.stats || {},
         });
 
     } catch (error) {
@@ -971,20 +781,20 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
 });
 
 /**
- * PATCH /api/reservations/:id/cancel-by-client
+ * PATCH /api/reservations/:id/cancel-by-client (et DELETE /api/reservations/:id)
  * Annulation par le client avec pénalités graduelles selon l'avancement du travail.
- * Gratuit si pending, pénalité croissante si assigned/enRoute/inProgress.
+ * Gratuit tant que le deneigeur n'est pas en route ; 50 % en route ; 100 % commence.
  * @param {string} [req.body.reason] - Raison de l'annulation
  */
-router.patch('/:id/cancel-by-client', protect, async (req, res) => {
+const cancelByClient = async (req, res) => {
     try {
-        const { reason } = req.body;
+        const { reason } = req.body || {};
 
         const reservation = await Reservation.findOne({
             _id: req.params.id,
             userId: req.user.id,
             status: { $nin: ['completed', 'cancelled'] },
-        }).populate('workerId', 'firstName lastName photoUrl');
+        }).catch(() => null);
 
         if (!reservation) {
             return res.status(404).json({
@@ -994,170 +804,160 @@ router.patch('/:id/cancel-by-client', protect, async (req, res) => {
         }
 
         const previousStatus = reservation.status;
-        let cancellationFeePercent = 0;
-        let cancellationFeeAmount = 0;
-        let refundAmount = 0;
-        let message = '';
+        const isPaid = reservation.paymentStatus === 'paid';
+        const total = reservation.totalPrice || 0;
+        const round2 = (n) => Math.round(n * 100) / 100;
 
-        // Calculer les frais selon le statut
-        switch (previousStatus) {
-            case 'pending':
-                // Pas encore assigné - remboursement complet
-                cancellationFeePercent = 0;
-                refundAmount = reservation.paymentStatus === 'paid' ? reservation.totalPrice : 0;
-                message = 'Réservation annulée. Remboursement complet.';
-                break;
+        // Frais selon l'avancement (rien n'est preleve si la reservation n'a pas ete payee)
+        const feePercent = {
+            pending: 0,
+            assigned: 0,
+            enRoute: CANCELLATION_POLICY.EN_ROUTE_FEE_PERCENT,
+            inProgress: CANCELLATION_POLICY.IN_PROGRESS_FEE_PERCENT,
+        }[previousStatus];
+        if (feePercent === undefined) {
+            return res.status(400).json({
+                success: false,
+                message: 'Cette réservation ne peut pas être annulée',
+            });
+        }
+        const cancellationFeeAmount = isPaid ? round2(total * feePercent / 100) : 0;
+        const refundAmount = isPaid ? round2(total - cancellationFeeAmount) : 0;
 
-            case 'assigned':
-                // Assigné mais pas en route - remboursement complet
-                cancellationFeePercent = 0;
-                refundAmount = reservation.paymentStatus === 'paid' ? reservation.totalPrice : 0;
-                message = 'Réservation annulée. Remboursement complet.';
-                break;
-
-            case 'enRoute':
-                // Déneigeur en route - 50% de frais
-                cancellationFeePercent = CANCELLATION_POLICY.EN_ROUTE_FEE_PERCENT;
-                cancellationFeeAmount = reservation.totalPrice * (cancellationFeePercent / 100);
-                refundAmount = reservation.paymentStatus === 'paid'
-                    ? reservation.totalPrice - cancellationFeeAmount
-                    : 0;
-                message = `Réservation annulée. Le déneigeur était en route, vous êtes facturé ${cancellationFeePercent}% (${cancellationFeeAmount.toFixed(2)}$).`;
-                break;
-
-            case 'inProgress':
-                // Travail en cours - 100% facturé
-                cancellationFeePercent = CANCELLATION_POLICY.IN_PROGRESS_FEE_PERCENT;
-                cancellationFeeAmount = reservation.totalPrice;
-                refundAmount = 0;
-                message = `Réservation annulée. Le travail avait commencé, vous êtes facturé ${cancellationFeePercent}% (${cancellationFeeAmount.toFixed(2)}$).`;
-                break;
-
-            default:
-                return res.status(400).json({
-                    success: false,
-                    message: 'Cette réservation ne peut pas être annulée',
-                });
+        let message;
+        if (previousStatus === 'enRoute') {
+            message = `Réservation annulée. Le déneigeur était en route, vous êtes facturé ${feePercent}% (${cancellationFeeAmount.toFixed(2)}$).`;
+        } else if (previousStatus === 'inProgress') {
+            message = `Réservation annulée. Le travail avait commencé, vous êtes facturé ${feePercent}% (${cancellationFeeAmount.toFixed(2)}$).`;
+        } else {
+            message = isPaid ? 'Réservation annulée. Remboursement complet.' : 'Réservation annulée.';
         }
 
-        // Mettre à jour la réservation
-        reservation.status = 'cancelled';
-        reservation.cancelledAt = new Date();
-        reservation.cancelledBy = 'client';
-        reservation.cancelReason = reason || 'Annulée par le client';
-        reservation.cancellationFee = {
-            amount: cancellationFeeAmount,
-            percentage: cancellationFeePercent,
-            charged: cancellationFeeAmount > 0,
-            chargedAt: cancellationFeeAmount > 0 ? new Date() : null,
-        };
-        reservation.refundAmount = refundAmount;
-        reservation.refundedAt = refundAmount > 0 ? new Date() : null;
+        // Annulation conditionnelle : si un deneigeur accepte ou avance au
+        // meme moment, on ne facture pas sur un etat perime.
+        const now = new Date();
+        const cancelled = await Reservation.findOneAndUpdate(
+            { _id: reservation._id, userId: req.user.id, status: previousStatus },
+            {
+                $set: {
+                    status: 'cancelled',
+                    cancelledAt: now,
+                    cancelledBy: 'client',
+                    cancelReason: reason || 'Annulée par le client',
+                    cancellationFee: {
+                        amount: cancellationFeeAmount,
+                        percentage: feePercent,
+                        charged: cancellationFeeAmount > 0,
+                        chargedAt: cancellationFeeAmount > 0 ? now : null,
+                    },
+                    // Marque avant d'appeler Stripe : un echec reste visible par l'admin
+                    ...(refundAmount > 0 && { paymentStatus: 'pending_refund' }),
+                },
+            },
+            { new: true },
+        ).populate('workerId', 'firstName lastName photoUrl');
 
-        // Mettre à jour le statut de paiement
-        if (reservation.paymentStatus === 'paid') {
-            if (refundAmount === reservation.totalPrice) {
-                reservation.paymentStatus = 'refunded';
-            } else if (refundAmount > 0) {
-                reservation.paymentStatus = 'partially_refunded';
-            }
-            // Si refundAmount === 0, garder 'paid' car le client paie tout
+        if (!cancelled) {
+            return res.status(409).json({
+                success: false,
+                message: 'Votre réservation vient de changer d’état. Rafraîchissez et réessayez.',
+            });
         }
 
-        await reservation.save();
-
-        // Traiter le remboursement via Stripe si applicable
+        // Remboursement Stripe : statut "rembourse" seulement si Stripe accepte
         let stripeRefund = null;
-        if (refundAmount > 0 && reservation.paymentIntentId) {
+        if (refundAmount > 0 && cancelled.paymentIntentId) {
             try {
-                stripeRefund = await stripe.refunds.create({
-                    payment_intent: reservation.paymentIntentId,
-                    amount: Math.round(refundAmount * 100), // En cents
-                    reason: 'requested_by_customer',
-                });
+                stripeRefund = await stripe.refunds.create(
+                    {
+                        payment_intent: cancelled.paymentIntentId,
+                        amount: Math.round(refundAmount * 100),
+                        reason: 'requested_by_customer',
+                    },
+                    { idempotencyKey: `client_cancel_refund_${cancelled._id}` },
+                );
+                cancelled.paymentStatus = refundAmount >= total ? 'refunded' : 'partially_refunded';
+                cancelled.refundAmount = refundAmount;
+                cancelled.refundedAt = new Date();
                 console.log('✅ Remboursement Stripe créé:', stripeRefund.id);
             } catch (stripeError) {
-                console.error('❌ Erreur remboursement Stripe:', stripeError);
-                // Continuer même si le remboursement échoue (à traiter manuellement)
+                // Reste "pending_refund" : l'admin le relance depuis le site
+                console.error('❌ Erreur remboursement Stripe:', stripeError.message);
+                message = `${message} Le remboursement de ${refundAmount.toFixed(2)}$ est en cours de traitement.`;
             }
+            await cancelled.save();
         }
 
-        // Payer le déneigeur si des frais sont appliqués et qu'il était assigné
-        if (cancellationFeeAmount > 0 && reservation.workerId) {
-            const platformFee = cancellationFeeAmount * PLATFORM_FEE_PERCENT;
-            const workerAmount = cancellationFeeAmount * WORKER_PERCENT;
-
-            reservation.payout = {
+        // Compensation du deneigeur (frais d'annulation reellement payes)
+        const workerId = cancelled.workerId?._id || cancelled.workerId;
+        // Sa part du travail, au prorata des frais retenus (50 % ou 100 %)
+        const workerCompensation = round2(workerShareOf(cancelled) * feePercent / 100);
+        if (cancellationFeeAmount > 0 && workerId) {
+            cancelled.payout = {
                 status: 'pending',
-                workerAmount,
-                platformFee,
+                workerAmount: workerCompensation,
+                platformFee: round2(cancellationFeeAmount - workerCompensation),
                 stripeFee: 0,
             };
 
-            // Transférer au déneigeur via Stripe Connect si configuré
-            const workerId = reservation.workerId._id || reservation.workerId;
             const worker = await User.findById(workerId).select('workerProfile');
-
             if (worker?.workerProfile?.stripeConnectId) {
                 try {
+                    // Rattache au paiement du client : part des que ses fonds sont disponibles
+                    const sourceCharge = await chargeIdOf(cancelled.paymentIntentId);
                     const transfer = await stripe.transfers.create(
                         {
-                            amount: Math.round(workerAmount * 100), // En cents
+                            amount: Math.round(workerCompensation * 100),
                             currency: 'cad',
                             destination: worker.workerProfile.stripeConnectId,
-                            description: `Compensation annulation réservation #${reservation._id}`,
+                            description: `Compensation annulation réservation #${cancelled._id}`,
+                            ...(sourceCharge && { source_transaction: sourceCharge }),
                             metadata: {
-                                reservationId: reservation._id.toString(),
+                                kind: 'cancellation_compensation',
+                                reservationId: cancelled._id.toString(),
                                 workerId: workerId.toString(),
-                                type: 'cancellation_compensation',
                                 originalAmount: cancellationFeeAmount,
-                                platformFee: platformFee,
                             },
                         },
-                        {
-                            idempotencyKey: `cancel_transfer_${reservation._id}`, // une seule compensation
-                        }
+                        { idempotencyKey: `cancel_transfer_${cancelled._id}` }, // une seule compensation
                     );
 
-                    reservation.payout.status = 'paid';
-                    reservation.payout.stripeTransferId = transfer.id;
-                    reservation.payout.processedAt = new Date();
+                    cancelled.payout.status = 'paid';
+                    cancelled.payout.stripeTransferId = transfer.id;
+                    cancelled.payout.paidAt = new Date();
                     console.log('✅ Compensation annulation transférée au déneigeur:', transfer.id);
 
-                    // Mettre à jour les stats du déneigeur
                     await User.findByIdAndUpdate(workerId, {
-                        $inc: {
-                            'workerProfile.totalEarnings': workerAmount,
-                        },
+                        $inc: { 'workerProfile.totalEarnings': workerCompensation },
                     });
                 } catch (transferError) {
                     console.error('❌ Erreur transfert compensation:', transferError.message);
-                    // Le payout reste en 'pending' pour traitement manuel ultérieur
-                    reservation.payout.error = transferError.message;
+                    cancelled.payout.status = 'failed';
+                    cancelled.payout.error = transferError.message;
                 }
             } else {
-                console.log('⚠️ Déneigeur sans compte Stripe Connect, payout en attente');
-                reservation.payout.status = 'pending_account';
+                cancelled.payout.status = 'pending_account';
             }
 
-            await reservation.save();
+            await cancelled.save();
         }
 
         // Les notifications ne doivent jamais faire echouer une annulation
         // deja enregistree (et deja remboursee)
-        if (reservation.workerId) {
+        if (workerId) {
             await safeNotify(() => Notification.create({
-                userId: reservation.workerId._id || reservation.workerId,
+                userId: workerId,
                 type: 'reservationCancelled',
                 title: '❌ Réservation annulée par le client',
-                message: cancellationFeeAmount > 0
-                    ? `Le client a annulé. Vous recevrez ${(cancellationFeeAmount * 0.75).toFixed(2)}$ de compensation.`
+                message: workerCompensation > 0
+                    ? `Le client a annulé. Vous recevrez ${workerCompensation.toFixed(2)}$ de compensation.`
                     : 'Le client a annulé la réservation.',
                 priority: 'high',
+                reservationId: cancelled._id,
                 metadata: {
-                    reservationId: reservation._id,
+                    reservationId: cancelled._id,
                     cancellationFee: cancellationFeeAmount,
-                    workerCompensation: cancellationFeeAmount * 0.75,
+                    workerCompensation,
                 },
             }), 'reservationCancelled:worker');
         }
@@ -1165,11 +965,12 @@ router.patch('/:id/cancel-by-client', protect, async (req, res) => {
         await safeNotify(() => Notification.create({
             userId: req.user.id,
             type: 'reservationCancelled',
-            title: '✅ Réservation annulée',
-            message: message,
+            title: 'Réservation annulée',
+            message,
             priority: 'normal',
+            reservationId: cancelled._id,
             metadata: {
-                reservationId: reservation._id,
+                reservationId: cancelled._id,
                 cancellationFee: cancellationFeeAmount,
                 refundAmount,
             },
@@ -1179,15 +980,15 @@ router.patch('/:id/cancel-by-client', protect, async (req, res) => {
             success: true,
             message,
             reservation: {
-                id: reservation._id,
-                status: reservation.status,
+                id: cancelled._id,
+                status: cancelled.status,
                 previousStatus,
-                cancelledAt: reservation.cancelledAt,
-                cancelReason: reservation.cancelReason,
+                cancelledAt: cancelled.cancelledAt,
+                cancelReason: cancelled.cancelReason,
             },
             billing: {
-                originalPrice: reservation.totalPrice,
-                cancellationFeePercent,
+                originalPrice: total,
+                cancellationFeePercent: feePercent,
                 cancellationFeeAmount,
                 refundAmount,
                 finalCharge: cancellationFeeAmount,
@@ -1205,7 +1006,11 @@ router.patch('/:id/cancel-by-client', protect, async (req, res) => {
             message: 'Erreur lors de l\'annulation',
         });
     }
-});
+};
+
+router.patch('/:id/cancel-by-client', protect, cancelByClient);
+// Ancienne route d'annulation (anciennes versions de l'app) : memes regles
+router.delete('/:id', protect, cancelByClient);
 
 /**
  * GET /api/reservations/worker/cancellation-reasons
@@ -1255,10 +1060,13 @@ router.get('/worker/cancellation-reasons', protect, (req, res) => {
         success: true,
         reasons,
         policy: {
-            warningThreshold: CANCELLATION_POLICY.WARNING_THRESHOLD,
-            suspensionThreshold: CANCELLATION_POLICY.SUSPENSION_THRESHOLD,
-            suspensionDays: CANCELLATION_POLICY.SUSPENSION_DAYS,
-            note: 'Les annulations fréquentes peuvent entraîner des avertissements et une suspension temporaire.',
+            // Points de fiabilite sur 30 jours glissants
+            warningThreshold: RELIABILITY.WARNING_POINTS,
+            suspensionThreshold: RELIABILITY.SUSPENSION_POINTS,
+            suspensionDays: RELIABILITY.SUSPENSION_DAYS,
+            windowDays: RELIABILITY.WINDOW_DAYS,
+            points: RELIABILITY.POINTS,
+            note: 'Chaque travail accepté puis annulé compte : 1 point avant d’être en route, 2 points ensuite, 3 points s’il n’est jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).',
         },
     });
 });

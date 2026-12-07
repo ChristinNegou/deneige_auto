@@ -13,7 +13,7 @@ const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { uploadFromBuffer, uploadPrivateFromBuffer } = require('../config/cloudinary');
-const { WORKER_PERCENT, FILE_UPLOAD, GEOLOCATION } = require('../config/constants');
+const { FILE_UPLOAD, GEOLOCATION } = require('../config/constants');
 const { logError, safeNotify } = require('../utils/errorHandler');
 const { locationLimiter, uploadLimiter } = require('../middleware/rateLimiter');
 const smartNotifications = require('../services/smartNotificationService');
@@ -24,7 +24,8 @@ const {
     openJobQuery,
     workerHasRequiredEquipment,
 } = require('../services/dispatchService');
-const { payoutReservation, workerShareOf } = require('../services/payoutService');
+const { payoutReservation } = require('../services/payoutService');
+const { workerShareOf, workerShareExpr } = require('../services/pricingService');
 const identityVerificationService = require('../services/identityVerificationService');
 
 // Configure multer with memory storage for Cloudinary uploads
@@ -59,6 +60,10 @@ const profileUpload = multer({
 });
 
 // --- Règles d'attribution ---
+
+/** Travaux acceptes en meme temps : bornes du reglage du profil. */
+const MIN_ACTIVE_JOBS = 1;
+const MAX_ACTIVE_JOBS = 5;
 
 const SUSPENDED_MESSAGE = 'Votre compte déneigeur est suspendu. Contactez le support pour le rétablir.';
 
@@ -304,6 +309,8 @@ router.get('/available-jobs', protect, authorize('snowWorker'), verificationRequ
             serviceOptions: r.serviceOptions,
             snowDepthCm: r.snowDepthCm,
             totalPrice: r.totalPrice,
+            // Prix du service : base de la part du deneigeur affichee par l'app
+            pricing: r.pricing?.subtotal != null ? { subtotal: r.pricing.subtotal } : undefined,
             isPriority: r.isPriority,
             notes: r.notes,
             location: r.location,
@@ -314,18 +321,18 @@ router.get('/available-jobs', protect, authorize('snowWorker'), verificationRequ
             createdAt: r.createdAt,
             requiredEquipment: r.requiredEquipment,
             workerHasEquipment: workerHasRequiredEquipment(workerEquipment, r.requiredEquipment),
+            // Avant acceptation : prenom seulement, ni telephone ni plaque
+            // (ils sont fournis par /my-jobs une fois le travail accepte)
             client: r.client ? {
                 _id: r.client._id,
                 firstName: r.client.firstName,
-                lastName: r.client.lastName,
-                phoneNumber: r.client.phoneNumber,
+                lastName: '',
             } : null,
             vehicle: r.vehicleInfo ? {
                 _id: r.vehicleInfo._id,
                 make: r.vehicleInfo.make,
                 model: r.vehicleInfo.model,
                 color: r.vehicleInfo.color,
-                licensePlate: r.vehicleInfo.licensePlate,
                 photoUrl: r.vehicleInfo.photoUrl,
             } : null,
         }));
@@ -444,7 +451,7 @@ const STATS_TIMEZONE = 'America/Toronto';
  * Part du deneigeur pour un travail termine : le prix moins la commission,
  * comme au moment du versement. Les pourboires sont comptes a part.
  */
-const workerPayExpr = { $multiply: [{ $ifNull: ['$totalPrice', 0] }, WORKER_PERCENT] };
+const workerPayExpr = workerShareExpr;
 
 /** Debut du jour (heure du Quebec) il y a `daysAgo` jours, en Date UTC. */
 const startOfLocalDay = (daysAgo = 0) => {
@@ -646,7 +653,15 @@ router.put('/profile', protect, authorize('snowWorker'), async (req, res) => {
             updateData['workerProfile.vehicleType'] = vehicleType;
         }
         if (maxActiveJobs !== undefined) {
-            updateData['workerProfile.maxActiveJobs'] = maxActiveJobs;
+            // Memes bornes que le reglage de l'app (1 a 5 travaux a la fois)
+            const max = Number(maxActiveJobs);
+            if (!Number.isInteger(max) || max < MIN_ACTIVE_JOBS || max > MAX_ACTIVE_JOBS) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Le nombre de travaux simultanés doit être entre ${MIN_ACTIVE_JOBS} et ${MAX_ACTIVE_JOBS}.`,
+                });
+            }
+            updateData['workerProfile.maxActiveJobs'] = max;
         }
         if (notificationPreferences !== undefined) {
             if (notificationPreferences.newJobs !== undefined) {
@@ -728,6 +743,36 @@ router.post('/profile/photo', protect, authorize('snowWorker'), uploadLimiter, p
 });
 
 // --- Actions sur les jobs ---
+
+/**
+ * GET /api/workers/jobs/:id
+ * Etat d'un travail du deneigeur : l'app le consulte regulierement pour
+ * savoir si le client (ou le systeme) l'a annule pendant qu'il est en route.
+ * GET /api/reservations/:id est reserve au client de la reservation.
+ */
+router.get('/jobs/:id', protect, authorize('snowWorker'), async (req, res) => {
+    try {
+        const job = await Reservation.findOne({ _id: req.params.id, workerId: req.user.id })
+            .select('status cancelReason cancelledBy cancelledAt departureTime deadlineTime')
+            .lean()
+            .catch(() => null);
+
+        if (!job) {
+            return res.status(404).json({
+                success: false,
+                message: 'Ce travail ne vous est pas attribué',
+            });
+        }
+
+        res.json({ success: true, data: job });
+    } catch (error) {
+        console.error('Error fetching worker job:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Erreur lors de la récupération du travail',
+        });
+    }
+});
 
 /**
  * POST /api/workers/jobs/:id/accept
@@ -1020,7 +1065,10 @@ router.patch('/jobs/:id/complete', protect, authorize('snowWorker'), async (req,
         }
 
         // Check if there's at least one 'after' photo
-        const hasAfterPhoto = reservation.photos && reservation.photos.some(p => p.type === 'after');
+        // Prise pendant ce travail (depuis le debut), envoyee par l'app
+        const startedAt = reservation.startedAt ? new Date(reservation.startedAt) : null;
+        const hasAfterPhoto = (reservation.photos || []).some((p) => p.type === 'after'
+            && (!startedAt || (p.uploadedAt && new Date(p.uploadedAt) >= startedAt)));
         if (!hasAfterPhoto) {
             return res.status(400).json({
                 success: false,
@@ -1044,7 +1092,7 @@ router.patch('/jobs/:id/complete', protect, authorize('snowWorker'), async (req,
         await User.findByIdAndUpdate(req.user.id, {
             $inc: {
                 'workerProfile.totalJobsCompleted': 1,
-                'workerProfile.totalEarnings': workerShareOf(reservation.totalPrice),
+                'workerProfile.totalEarnings': workerShareOf(reservation),
             },
         });
 
@@ -1130,6 +1178,15 @@ router.post('/jobs/:id/photos/upload', protect, authorize('snowWorker'), uploadL
             });
         }
 
+        // La photo "apres" prouve le travail : elle ne peut pas preceder le debut
+        if (type === 'after' && reservation.status !== 'inProgress') {
+            return res.status(400).json({
+                success: false,
+                code: 'JOB_NOT_STARTED',
+                message: 'Commencez le déneigement avant de prendre la photo du travail terminé.',
+            });
+        }
+
         // Upload vers Cloudinary
         const cloudinaryResult = await uploadFromBuffer(req.file.buffer, {
             folder: `deneige-auto/jobs/${id}`,
@@ -1156,65 +1213,6 @@ router.post('/jobs/:id/photos/upload', protect, authorize('snowWorker'), uploadL
                 type,
                 photos: reservation.photos,
             },
-        });
-    } catch (error) {
-        console.error('Error uploading photo:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Erreur lors de l\'ajout de la photo',
-        });
-    }
-});
-
-/**
- * POST /api/workers/jobs/:id/photos
- * Ajoute une photo avant/après via URL (version héritée).
- * @param {string} req.body.type - Type de photo ('before' ou 'after')
- * @param {string} req.body.photoUrl - URL de la photo
- */
-router.post('/jobs/:id/photos', protect, authorize('snowWorker'), async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { type, photoUrl } = req.body;
-
-        if (!type || !['before', 'after'].includes(type)) {
-            return res.status(400).json({
-                success: false,
-                message: 'Type de photo invalide (before ou after)',
-            });
-        }
-
-        if (!photoUrl) {
-            return res.status(400).json({
-                success: false,
-                message: 'URL de la photo requise',
-            });
-        }
-
-        const reservation = await Reservation.findOne({
-            _id: id,
-            workerId: req.user.id,
-            status: { $in: ['assigned', 'enRoute', 'inProgress'] },
-        });
-
-        if (!reservation) {
-            return res.status(404).json({
-                success: false,
-                message: 'Réservation non trouvée',
-            });
-        }
-
-        reservation.photos.push({
-            url: photoUrl,
-            type,
-            uploadedAt: new Date(),
-        });
-        await reservation.save();
-
-        res.json({
-            success: true,
-            message: `Photo ${type === 'before' ? 'avant' : 'après'} ajoutée`,
-            data: reservation.photos,
         });
     } catch (error) {
         console.error('Error uploading photo:', error);

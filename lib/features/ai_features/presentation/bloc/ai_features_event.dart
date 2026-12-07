@@ -7,35 +7,6 @@ abstract class AIFeaturesEvent extends Equatable {
   List<Object?> get props => [];
 }
 
-/// Estimation de prix
-class EstimatePriceEvent extends AIFeaturesEvent {
-  final List<String> serviceOptions;
-  final int snowDepthCm;
-  final int timeUntilDepartureMinutes;
-  final String? weatherCondition;
-  final Map<String, dynamic>? location;
-  final double? distanceKm;
-
-  const EstimatePriceEvent({
-    required this.serviceOptions,
-    required this.snowDepthCm,
-    required this.timeUntilDepartureMinutes,
-    this.weatherCondition,
-    this.location,
-    this.distanceKm,
-  });
-
-  @override
-  List<Object?> get props => [
-        serviceOptions,
-        snowDepthCm,
-        timeUntilDepartureMinutes,
-        weatherCondition,
-        location,
-        distanceKm,
-      ];
-}
-
 /// Analyse des photos d'une reservation
 class AnalyzePhotosEvent extends AIFeaturesEvent {
   final String reservationId;

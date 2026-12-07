@@ -7,7 +7,6 @@ class AIFeaturesBloc extends Bloc<AIFeaturesEvent, AIFeaturesState> {
   final AIFeaturesRepository repository;
 
   AIFeaturesBloc({required this.repository}) : super(const AIFeaturesState()) {
-    on<EstimatePriceEvent>(_onEstimatePrice);
     on<AnalyzePhotosEvent>(_onAnalyzePhotos);
     on<AnalyzeSinglePhotoEvent>(_onAnalyzeSinglePhoto);
     on<GetSmartMatchEvent>(_onGetSmartMatch);
@@ -22,36 +21,6 @@ class AIFeaturesBloc extends Bloc<AIFeaturesEvent, AIFeaturesState> {
     on<GetMatchingStatsEvent>(_onGetMatchingStats);
     on<GetPredictionAccuracyEvent>(_onGetPredictionAccuracy);
     on<ResetAIFeaturesEvent>(_onReset);
-  }
-
-  Future<void> _onEstimatePrice(
-    EstimatePriceEvent event,
-    Emitter<AIFeaturesState> emit,
-  ) async {
-    emit(state.copyWith(
-      isEstimatingPrice: true,
-      clearPriceEstimationError: true,
-    ));
-
-    final result = await repository.estimatePrice(
-      serviceOptions: event.serviceOptions,
-      snowDepthCm: event.snowDepthCm,
-      timeUntilDepartureMinutes: event.timeUntilDepartureMinutes,
-      weatherCondition: event.weatherCondition,
-      location: event.location,
-      distanceKm: event.distanceKm,
-    );
-
-    result.fold(
-      (failure) => emit(state.copyWith(
-        isEstimatingPrice: false,
-        priceEstimationError: failure.message,
-      )),
-      (estimation) => emit(state.copyWith(
-        isEstimatingPrice: false,
-        priceEstimation: estimation,
-      )),
-    );
   }
 
   Future<void> _onAnalyzePhotos(

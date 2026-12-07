@@ -9,6 +9,8 @@ const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { sendPushNotification } = require('./firebaseService');
 const { alertUnassignedReservations } = require('./dispatchService');
+const { recordIncident } = require('./workerReliabilityService');
+const { RELIABILITY } = require('../config/constants');
 
 // --- Configuration ---
 
@@ -18,8 +20,6 @@ const CONFIG = {
     AUTO_CANCEL_DELAY_MINUTES: 30,
     // Delai pour envoyer un rappel au worker avant deadline
     REMINDER_BEFORE_DEADLINE_MINUTES: 15,
-    // Penalite pour le worker (nombre de warnings avant suspension)
-    MAX_WARNINGS_BEFORE_SUSPENSION: 3,
 };
 
 // --- Détection des jobs expirés ---
@@ -54,6 +54,8 @@ async function findJobsApproachingDeadline() {
     // Jobs actifs dont la deadline est dans les X prochaines minutes
     const approachingJobs = await Reservation.find({
         status: { $in: ['assigned', 'enRoute'] }, // Pas encore commence
+        // Un seul rappel par travail (la tache tourne toutes les 5 minutes)
+        'dispatch.deadlineReminderSentAt': null,
         deadlineTime: { $gt: now, $lte: reminderTime },
     })
     .populate('userId', 'firstName lastName')
@@ -69,17 +71,27 @@ async function findJobsApproachingDeadline() {
  * Annule un job expiré : met à jour le statut, initie le remboursement Stripe,
  * pénalise le déneigeur et notifie les deux parties. Approche transactionnelle.
  * @param {Document} reservation - La réservation expirée (peuplée)
- * @returns {Promise<Object>} Résultat { action: 'cancelled'|'waiting'|'error', ... }
+ * @param {Object} [options]
+ * @param {boolean} [options.now] - Sans attendre le delai de grace (absence signalee par le client)
+ * @param {string} [options.cancelReason]
+ * @param {boolean} [options.notifyClient=true]
+ * @returns {Promise<Object>} Résultat { action: 'cancelled'|'waiting'|'skipped'|'error', ... }
  */
-async function cancelExpiredJob(reservation) {
+async function cancelExpiredJob(reservation, options = {}) {
     const now = new Date();
     const minutesOverdue = Math.floor((now - reservation.deadlineTime) / (1000 * 60));
 
     // Ne pas annuler si pas assez en retard. Sans deneigeur, inutile
     // d'attendre : personne ne viendra, on rembourse des l'heure limite.
     const unassigned = reservation.status === 'pending' && !reservation.workerId;
-    if (!unassigned && minutesOverdue < CONFIG.AUTO_CANCEL_DELAY_MINUTES) {
+    if (!unassigned && !options.now && minutesOverdue < CONFIG.AUTO_CANCEL_DELAY_MINUTES) {
         return { action: 'waiting', minutesOverdue };
+    }
+
+    // Travail commence : le deneigeur est (ou etait) sur place. On ne
+    // l'annule jamais d'office, un admin decide (terminer ou rembourser).
+    if (reservation.status === 'inProgress') {
+        return flagOverdueInProgressJob(reservation, minutesOverdue);
     }
 
     console.log(`\n⏰ Annulation automatique du job ${reservation._id}`);
@@ -95,30 +107,52 @@ async function cancelExpiredJob(reservation) {
         reservation.status = 'cancelled';
         reservation.cancelledAt = now;
         reservation.cancelledBy = 'system';
-        reservation.cancelReason = unassigned
+        reservation.cancelReason = options.cancelReason || (unassigned
             ? 'Annulation automatique - Aucun déneigeur n\'a accepté avant l\'heure limite'
-            : `Annulation automatique - Job non complete ${minutesOverdue} minutes apres la deadline`;
+            : `Annulation automatique - Job non complete ${minutesOverdue} minutes apres la deadline`);
 
-        // Marquer pour remboursement si paye (le remboursement réel sera fait après la sauvegarde)
+        // Marquer pour remboursement si paye (le remboursement réel sera fait après la sauvegarde).
+        // refundAmount n'est fixe qu'une fois Stripe d'accord : sinon l'admin
+        // ne pourrait plus relancer le remboursement (montant "deja rembourse").
         const needsRefund = reservation.paymentStatus === 'paid' && reservation.paymentIntentId;
         if (needsRefund) {
             reservation.paymentStatus = 'pending_refund';
-            reservation.refundAmount = reservation.totalPrice;
         }
 
-        // Sauvegarder d'abord la reservation - POINT CRITIQUE
-        await reservation.save();
+        // Sauvegarder d'abord la reservation - POINT CRITIQUE. Seulement si
+        // personne d'autre ne l'a changee entre-temps (tache planifiee et
+        // signalement d'absence en meme temps, deneigeur qui commence) :
+        // sinon pas de second remboursement ni de seconde penalite.
+        const claimed = await Reservation.findOneAndUpdate(
+            { _id: reservation._id, status: previousStatus },
+            { $set: {
+                status: 'cancelled',
+                cancelledAt: now,
+                cancelledBy: 'system',
+                cancelReason: reservation.cancelReason,
+                paymentStatus: reservation.paymentStatus,
+            } },
+        );
+        if (!claimed) {
+            reservation.status = previousStatus;
+            reservation.paymentStatus = previousPaymentStatus;
+            return { action: 'skipped', reservationId: reservation._id };
+        }
         console.log(`   ✅ Reservation ${reservation._id} sauvegardée avec statut 'cancelled'`);
 
         // Effectuer le remboursement Stripe si nécessaire
         if (needsRefund) {
             try {
                 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-                await stripe.refunds.create({
-                    payment_intent: reservation.paymentIntentId,
-                    amount: Math.round(reservation.totalPrice * 100),
-                });
+                await stripe.refunds.create(
+                    {
+                        payment_intent: reservation.paymentIntentId,
+                        amount: Math.round(reservation.totalPrice * 100),
+                    },
+                    { idempotencyKey: `expired_refund_${reservation._id}` },
+                );
                 reservation.paymentStatus = 'refunded';
+                reservation.refundAmount = reservation.totalPrice;
                 reservation.refundedAt = now;
                 await reservation.save();
                 console.log(`   ✅ Remboursement Stripe effectué pour ${reservation._id}`);
@@ -139,9 +173,11 @@ async function cancelExpiredJob(reservation) {
         }
 
         // Notifier le client (non-bloquant)
-        notifyClientJobExpired(reservation).catch(err => {
-            console.error(`   ⚠️ Erreur notification client:`, err.message);
-        });
+        if (options.notifyClient !== false) {
+            notifyClientJobExpired(reservation).catch(err => {
+                console.error(`   ⚠️ Erreur notification client:`, err.message);
+            });
+        }
 
         // Notifier le worker (non-bloquant)
         if (reservation.workerId) {
@@ -150,7 +186,12 @@ async function cancelExpiredJob(reservation) {
             });
         }
 
-        return { action: 'cancelled', minutesOverdue, reservationId: reservation._id };
+        return {
+            action: 'cancelled',
+            minutesOverdue,
+            reservationId: reservation._id,
+            refunded: reservation.paymentStatus === 'refunded',
+        };
 
     } catch (saveError) {
         // Rollback en mémoire (la DB n'a pas été modifiée)
@@ -166,55 +207,67 @@ async function cancelExpiredJob(reservation) {
     }
 }
 
+/**
+ * Travail commence mais pas termine longtemps apres l'heure limite : ni
+ * annulation, ni remboursement, ni penalite automatiques (le deneigeur a pu
+ * finir sans appuyer sur "Terminer"). On previent une seule fois le
+ * deneigeur et les admins ; l'admin termine ou rembourse la reservation.
+ * @returns {Promise<Object>} { action: 'flagged'|'waiting', ... }
+ */
+async function flagOverdueInProgressJob(reservation, minutesOverdue) {
+    // Une seule alerte, meme si deux taches tournent en meme temps
+    const claimed = await Reservation.findOneAndUpdate(
+        { _id: reservation._id, status: 'inProgress', 'dispatch.overdueFlaggedAt': null },
+        { $set: { 'dispatch.overdueFlaggedAt': new Date() } },
+    );
+    if (!claimed) return { action: 'waiting', minutesOverdue };
+
+    const ref = reservation._id.toString().slice(-6);
+    const workerId = reservation.workerId?._id || reservation.workerId;
+    const workerName = reservation.workerId?.firstName
+        ? `${reservation.workerId.firstName} ${reservation.workerId.lastName || ''}`.trim()
+        : 'le déneigeur';
+
+    if (workerId) {
+        await Notification.createNotification({
+            userId: workerId,
+            type: 'deadline_reminder',
+            title: 'Déneigement à terminer',
+            message: `Le déneigement #${ref} est toujours en cours ${minutesOverdue} minutes après l'heure limite. S'il est fini, ajoutez la photo et appuyez sur « Terminer » pour être payé.`,
+            reservationId: reservation._id,
+            priority: 'high',
+        }).catch((err) => console.error('   ⚠️ Rappel deneigeur non envoye:', err.message));
+    }
+
+    const admins = await User.find({ role: 'admin' }).select('_id').lean();
+    await Promise.all(admins.map((admin) => Notification.createNotification({
+        userId: admin._id,
+        type: 'systemNotification',
+        title: 'Déneigement en cours non terminé',
+        message: `La réservation #${ref} (${workerName}) est en cours depuis l'heure limite (+${minutesOverdue} min). À vérifier : terminer ou rembourser.`,
+        reservationId: reservation._id,
+        priority: 'high',
+    }).catch((err) => console.error('   ⚠️ Alerte admin non envoyee:', err.message))));
+
+    console.log(`   🚩 Job ${reservation._id} en cours apres l'heure limite : signale (pas annule)`);
+    return { action: 'flagged', minutesOverdue, reservationId: reservation._id };
+}
+
 // --- Pénalisation ---
 
 /**
- * Pénalise le déneigeur pour un job non complété : avertissement, historique, et suspension
- * automatique après 3 avertissements.
- * @param {ObjectId} workerId - Identifiant du déneigeur
+ * Travail accepte jamais effectue : 3 points de fiabilite (meme regle que
+ * les annulations, voir workerReliabilityService).
+ * @param {ObjectId|Object} workerId - Identifiant (ou deneigeur peuple)
  * @param {Document} reservation - La réservation expirée
  */
 async function penalizeWorker(workerId, reservation) {
     try {
-        const worker = await User.findById(workerId);
-        if (!worker || !worker.workerProfile) return;
-
-        // Incrementer le compteur d'avertissements
-        worker.workerProfile.warningCount = (worker.workerProfile.warningCount || 0) + 1;
-        worker.workerProfile.totalCancellations = (worker.workerProfile.totalCancellations || 0) + 1;
-
-        // Ajouter a l'historique des annulations
-        if (!worker.workerProfile.cancellationHistory) {
-            worker.workerProfile.cancellationHistory = [];
-        }
-        worker.workerProfile.cancellationHistory.push({
+        await recordIncident(workerId?._id || workerId, {
+            kind: 'expired',
             reservationId: reservation._id,
-            reason: 'expired',
-            date: new Date(),
+            reason: 'Travail non effectué avant l’heure limite',
         });
-
-        // Suspendre si trop d'avertissements
-        if (worker.workerProfile.warningCount >= CONFIG.MAX_WARNINGS_BEFORE_SUSPENSION) {
-            worker.workerProfile.isSuspended = true;
-            // Hors ligne tout de suite : plus aucun travail propose ni accepte
-            worker.workerProfile.isAvailable = false;
-            worker.workerProfile.suspendedAt = new Date();
-            worker.workerProfile.suspensionReason = `Suspension automatique - ${worker.workerProfile.warningCount} jobs non completes`;
-
-            console.log(`   ⚠️ Worker ${worker.email} suspendu (${worker.workerProfile.warningCount} avertissements)`);
-
-            // Notifier le worker de sa suspension
-            await Notification.create({
-                userId: worker._id,
-                type: 'systemNotification',
-                title: '🚫 Compte déneigeur suspendu',
-                message: `Votre compte déneigeur a été temporairement suspendu suite à ${worker.workerProfile.warningCount} jobs non complétés dans les délais. Cette suspension restera en vigueur jusqu'à examen par notre équipe. Pour rétablir votre compte, veuillez contacter le support en expliquant les circonstances.`,
-            });
-        }
-
-        await worker.save();
-        console.log(`   ⚠️ Worker ${worker.email} penalise (warning ${worker.workerProfile.warningCount})`);
-
     } catch (error) {
         console.error('Erreur penalisation worker:', error);
     }
@@ -266,7 +319,7 @@ async function notifyClientJobExpired(reservation) {
 }
 
 /**
- * Notifie le déneigeur que le job a été annulé et qu'un avertissement a été ajouté.
+ * Notifie le déneigeur que le job a été annulé et que des points de fiabilité sont comptés.
  * @param {Document} reservation - La réservation annulée (peuplée avec workerId)
  */
 async function notifyWorkerJobExpired(reservation) {
@@ -282,7 +335,7 @@ async function notifyWorkerJobExpired(reservation) {
             userId: worker._id,
             type: 'systemNotification',
             title: '⚠️ Job annulé - Délai dépassé',
-            message: `Le job pour ${vehicleName} de ${clientName} (réf: #${reservation._id.toString().slice(-6)}) a été annulé car il n'a pas été complété avant la deadline. Un avertissement a été ajouté à votre compte. Rappel: 3 avertissements entraînent une suspension temporaire.`,
+            message: `Le job pour ${vehicleName} de ${clientName} (réf: #${reservation._id.toString().slice(-6)}) a été annulé car il n'a pas été fait avant l'heure limite. Le client est remboursé et ${RELIABILITY.POINTS.expired} points de fiabilité sont comptés (à ${RELIABILITY.SUSPENSION_POINTS} points sur ${RELIABILITY.WINDOW_DAYS} jours, suspension de ${RELIABILITY.SUSPENSION_DAYS} jours).`,
             metadata: {
                 reservationId: reservation._id,
                 reason: 'expired',
@@ -294,7 +347,7 @@ async function notifyWorkerJobExpired(reservation) {
             await sendPushNotification(
                 worker.fcmToken,
                 '⚠️ Job annulé - Avertissement',
-                `Le job #${reservation._id.toString().slice(-6)} a été annulé (délai dépassé). Un avertissement a été ajouté à votre compte.`,
+                `Le job #${reservation._id.toString().slice(-6)} a été annulé (délai dépassé) : ${RELIABILITY.POINTS.expired} points de fiabilité.`,
                 { reservationId: reservation._id.toString(), type: 'job_expired_warning' }
             );
         }
@@ -324,6 +377,10 @@ async function sendDeadlineReminders() {
     }
 
     const now = new Date();
+    await Reservation.updateMany(
+        { _id: { $in: jobsWithWorkers.map((job) => job._id) } },
+        { $set: { 'dispatch.deadlineReminderSentAt': now } },
+    );
 
     // Préparer toutes les notifications en batch
     const notificationsToCreate = jobsWithWorkers.map(job => {
@@ -334,9 +391,10 @@ async function sendDeadlineReminders() {
 
         return {
             userId: worker._id,
-            type: 'reminder',
+            type: 'deadline_reminder',
+            reservationId: job._id,
             title: `⏰ ${minutesLeft} min restantes - Action requise`,
-            message: `Il vous reste ${minutesLeft} minutes pour compléter le déneigement de ${vehicleName} pour ${clientName}. Passé ce délai, le job sera automatiquement annulé et un avertissement sera ajouté à votre compte.`,
+            message: `Il vous reste ${minutesLeft} minutes pour compléter le déneigement de ${vehicleName} pour ${clientName}. Sans début du travail, le job sera annulé et ${RELIABILITY.POINTS.expired} points de fiabilité seront comptés.`,
             metadata: {
                 reservationId: job._id,
                 type: 'deadline_reminder',
@@ -363,7 +421,7 @@ async function sendDeadlineReminders() {
             return sendPushNotification(
                 worker.fcmToken,
                 `⏰ ${minutesLeft} min restantes!`,
-                `Terminez le job de ${clientName} rapidement pour éviter l'annulation automatique et un avertissement.`,
+                `Terminez le job de ${clientName} rapidement pour éviter l'annulation automatique et des points de fiabilité.`,
                 { reservationId: job._id.toString(), type: 'deadline_reminder', urgent: true }
             ).catch(err => {
                 console.error(`Push notification error for ${worker.email}:`, err.message);
@@ -393,6 +451,7 @@ async function processExpiredJobs() {
     const results = {
         expired: [],
         waiting: [],
+        flagged: [],
         reminders: 0,
         errors: [],
     };
@@ -414,6 +473,8 @@ async function processExpiredJobs() {
 
                 if (result.action === 'cancelled') {
                     results.expired.push(result);
+                } else if (result.action === 'flagged') {
+                    results.flagged.push(result);
                 } else {
                     results.waiting.push(result);
                 }
@@ -425,6 +486,7 @@ async function processExpiredJobs() {
 
         console.log('\n📊 Resultats:');
         console.log(`   - Jobs annules: ${results.expired.length}`);
+        console.log(`   - Jobs en cours signales a l'admin: ${results.flagged.length}`);
         console.log(`   - Jobs en attente (< ${CONFIG.AUTO_CANCEL_DELAY_MINUTES} min): ${results.waiting.length}`);
         console.log(`   - Rappels envoyes: ${results.reminders}`);
         console.log(`   - Erreurs: ${results.errors.length}`);

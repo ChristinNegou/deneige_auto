@@ -155,4 +155,87 @@ describe('expired jobs without a worker', () => {
     // Le deneigeur assigne garde ses 30 minutes de grace
     expect((await Reservation.findById(assigned._id)).status).toBe('assigned');
   });
+
+  const stripe = require('stripe')();
+  const overdue = (minutes) => ({
+    departureTime: new Date(Date.now() - (minutes - 30) * 60 * 1000),
+    deadlineTime: new Date(Date.now() - minutes * 60 * 1000),
+  });
+
+  it('refunds a paid job in full when nobody accepted it', async () => {
+    stripe.refunds.create.mockClear();
+    stripe.refunds.create.mockResolvedValueOnce({ id: 're_expired', status: 'succeeded' });
+    const job = await paidJob({ paymentIntentId: 'pi_expired', totalPrice: 31.5, ...overdue(5) });
+
+    await processExpiredJobs();
+
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.paymentStatus).toBe('refunded');
+    expect(after.refundAmount).toBe(31.5);
+    expect(stripe.refunds.create).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_intent: 'pi_expired', amount: 3150 }),
+      { idempotencyKey: `expired_refund_${job._id}` },
+    );
+  });
+
+  it('keeps a failed refund retryable by the admin', async () => {
+    stripe.refunds.create.mockRejectedValueOnce(new Error('Stripe indisponible'));
+    const job = await paidJob({ paymentIntentId: 'pi_fail', ...overdue(5) });
+
+    await processExpiredJobs();
+
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.paymentStatus).toBe('pending_refund');
+    // Pas de montant "deja rembourse" : l'admin peut relancer le remboursement
+    expect(after.refundAmount || 0).toBe(0);
+  });
+
+  it('never cancels a started job: flags it once to the worker and the admins', async () => {
+    stripe.refunds.create.mockClear();
+    const w = await worker();
+    const admin = await createTestUser({ email: email('admin'), role: 'admin' });
+    const job = await paidJob({
+      status: 'inProgress',
+      workerId: w._id,
+      paymentIntentId: 'pi_started',
+      ...overdue(45),
+    });
+
+    await processExpiredJobs();
+    await processExpiredJobs(); // la tache tourne toutes les 5 min
+
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('inProgress');
+    expect(after.paymentStatus).toBe('paid');
+    expect(after.dispatch.overdueFlaggedAt).toBeTruthy();
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    expect(await Notification.countDocuments({ userId: admin._id, reservationId: job._id })).toBe(1);
+    expect(await Notification.countDocuments({ userId: w._id, reservationId: job._id })).toBe(1);
+    // Aucune penalite : il a peut-etre fini sans appuyer sur "Terminer"
+    const User = require('../models/User');
+    expect((await User.findById(w._id)).workerProfile.warningCount || 0).toBe(0);
+  });
+});
+
+describe('deadline reminders', () => {
+  const { sendDeadlineReminders } = require('../services/expiredJobsService');
+
+  it('reminds the worker once, with a stored notification', async () => {
+    const w = await worker();
+    const job = await paidJob({
+      status: 'assigned',
+      workerId: w._id,
+      departureTime: new Date(Date.now() + 40 * 60 * 1000),
+      deadlineTime: new Date(Date.now() + 10 * 60 * 1000),
+    });
+
+    expect(await sendDeadlineReminders()).toBe(1);
+    expect(await sendDeadlineReminders()).toBe(0); // 5 min plus tard
+
+    const stored = await Notification.find({ userId: w._id, reservationId: job._id });
+    expect(stored).toHaveLength(1);
+    expect(stored[0].type).toBe('deadline_reminder');
+  });
 });

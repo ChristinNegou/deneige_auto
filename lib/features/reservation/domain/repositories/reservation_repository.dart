@@ -27,6 +27,7 @@ abstract class ReservationRepository {
     double? latitude,
     double? longitude,
     String? address,
+    String? provinceCode,
   });
 
   Future<Either<Failure, Vehicle>> addVehicle({

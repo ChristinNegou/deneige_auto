@@ -2445,7 +2445,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get faq_a8 =>
-      'Oui, vous pouvez annuler votre réservation selon les conditions suivantes:\n• Plus de 24h avant: remboursement complet\n• Entre 12h et 24h avant: remboursement de 50%\n• Moins de 12h avant: aucun remboursement';
+      'Oui. Le montant remboursé dépend de l\'avancement du travail :\n• Tant que le déneigeur n\'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement';
 
   @override
   String get faq_q9 => 'Comment savoir quand le déneigeur arrive?';
@@ -2642,7 +2642,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get wfaq_a9 =>
-      'Vous pouvez annuler un job avant de commencer le travail. Allez dans les détails du job et appuyez sur \"Annuler\". Attention: des annulations fréquentes peuvent affecter votre score et votre visibilité.';
+      'Allez dans les détails du job et appuyez sur \"Annuler\", avec une raison. Le job est proposé à un autre déneigeur, ou le client est remboursé s\'il est trop tard. Chaque annulation compte dans votre fiabilité : 1 point avant d\'être en route, 2 points ensuite, 3 points pour un job jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).';
 
   @override
   String get wfaq_q10 => 'Que faire si je ne trouve pas le véhicule?';
@@ -2677,7 +2677,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get wfaq_a14 =>
-      'Vos gains dépendent du type de service (déneigement standard, avec options), de la taille du véhicule et de la distance. Vous voyez le montant exact avant d\'accepter chaque job. Deneige Auto prélève une commission de 15%.';
+      'Vos gains dépendent du type de service (déneigement standard, avec options), de la taille du véhicule et de la distance. Vous voyez le montant exact avant d\'accepter chaque job. Vous recevez 75 % du prix du déneigement ; les taxes et les frais de service ne sont pas partagés. Les pourboires sont à 100 % pour vous.';
 
   @override
   String get wfaq_q15 => 'Comment fonctionnent les pourboires?';
@@ -3724,7 +3724,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get dispute_reportAutoConfirmed =>
-      'Votre signalement a été automatiquement confirmé. Un remboursement sera effectué.';
+      'Absence confirmée : votre réservation est annulée et remboursée en entier.';
 
   @override
   String get dispute_reportNoShow => 'Signaler une absence';
@@ -4874,7 +4874,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get workerFaq_a9 =>
-      'Vous pouvez annuler un job avant de commencer le travail. Allez dans les détails du job et appuyez sur \"Annuler\". Attention: des annulations fréquentes peuvent affecter votre score et votre visibilité.';
+      'Allez dans les détails du job et appuyez sur \"Annuler\", avec une raison. Le job est proposé à un autre déneigeur, ou le client est remboursé s\'il est trop tard. Chaque annulation compte dans votre fiabilité : 1 point avant d\'être en route, 2 points ensuite, 3 points pour un job jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).';
 
   @override
   String get workerFaq_q10 => 'Que faire si je ne trouve pas le véhicule?';
@@ -4909,7 +4909,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get workerFaq_a14 =>
-      'Vos gains dépendent du type de service (déneigement standard, avec options), de la taille du véhicule et de la distance. Vous voyez le montant exact avant d\'accepter chaque job. Deneige Auto prélève une commission de 15%.';
+      'Vos gains dépendent du type de service (déneigement standard, avec options), de la taille du véhicule et de la distance. Vous voyez le montant exact avant d\'accepter chaque job. Vous recevez 75 % du prix du déneigement ; les taxes et les frais de service ne sont pas partagés. Les pourboires sont à 100 % pour vous.';
 
   @override
   String get workerFaq_q15 => 'Comment fonctionnent les pourboires?';

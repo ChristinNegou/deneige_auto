@@ -4547,7 +4547,7 @@ abstract class AppLocalizations {
   /// No description provided for @faq_a8.
   ///
   /// In fr, this message translates to:
-  /// **'Oui, vous pouvez annuler votre réservation selon les conditions suivantes:\n• Plus de 24h avant: remboursement complet\n• Entre 12h et 24h avant: remboursement de 50%\n• Moins de 12h avant: aucun remboursement'**
+  /// **'Oui. Le montant remboursé dépend de l\'avancement du travail :\n• Tant que le déneigeur n\'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement'**
   String get faq_a8;
 
   /// No description provided for @faq_q9.
@@ -4883,7 +4883,7 @@ abstract class AppLocalizations {
   /// No description provided for @wfaq_a9.
   ///
   /// In fr, this message translates to:
-  /// **'Vous pouvez annuler un job avant de commencer le travail. Allez dans les détails du job et appuyez sur \"Annuler\". Attention: des annulations fréquentes peuvent affecter votre score et votre visibilité.'**
+  /// **'Allez dans les détails du job et appuyez sur \"Annuler\", avec une raison. Le job est proposé à un autre déneigeur, ou le client est remboursé s\'il est trop tard. Chaque annulation compte dans votre fiabilité : 1 point avant d\'être en route, 2 points ensuite, 3 points pour un job jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).'**
   String get wfaq_a9;
 
   /// No description provided for @wfaq_q10.
@@ -4943,7 +4943,7 @@ abstract class AppLocalizations {
   /// No description provided for @wfaq_a14.
   ///
   /// In fr, this message translates to:
-  /// **'Vos gains dépendent du type de service (déneigement standard, avec options), de la taille du véhicule et de la distance. Vous voyez le montant exact avant d\'accepter chaque job. Deneige Auto prélève une commission de 15%.'**
+  /// **'Vos gains dépendent du type de service (déneigement standard, avec options), de la taille du véhicule et de la distance. Vous voyez le montant exact avant d\'accepter chaque job. Vous recevez 75 % du prix du déneigement ; les taxes et les frais de service ne sont pas partagés. Les pourboires sont à 100 % pour vous.'**
   String get wfaq_a14;
 
   /// No description provided for @wfaq_q15.
@@ -6809,7 +6809,7 @@ abstract class AppLocalizations {
   /// No description provided for @dispute_reportAutoConfirmed.
   ///
   /// In fr, this message translates to:
-  /// **'Votre signalement a été automatiquement confirmé. Un remboursement sera effectué.'**
+  /// **'Absence confirmée : votre réservation est annulée et remboursée en entier.'**
   String get dispute_reportAutoConfirmed;
 
   /// No description provided for @dispute_reportNoShow.
@@ -8795,7 +8795,7 @@ abstract class AppLocalizations {
   /// No description provided for @workerFaq_a9.
   ///
   /// In fr, this message translates to:
-  /// **'Vous pouvez annuler un job avant de commencer le travail. Allez dans les détails du job et appuyez sur \"Annuler\". Attention: des annulations fréquentes peuvent affecter votre score et votre visibilité.'**
+  /// **'Allez dans les détails du job et appuyez sur \"Annuler\", avec une raison. Le job est proposé à un autre déneigeur, ou le client est remboursé s\'il est trop tard. Chaque annulation compte dans votre fiabilité : 1 point avant d\'être en route, 2 points ensuite, 3 points pour un job jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).'**
   String get workerFaq_a9;
 
   /// No description provided for @workerFaq_q10.
@@ -8855,7 +8855,7 @@ abstract class AppLocalizations {
   /// No description provided for @workerFaq_a14.
   ///
   /// In fr, this message translates to:
-  /// **'Vos gains dépendent du type de service (déneigement standard, avec options), de la taille du véhicule et de la distance. Vous voyez le montant exact avant d\'accepter chaque job. Deneige Auto prélève une commission de 15%.'**
+  /// **'Vos gains dépendent du type de service (déneigement standard, avec options), de la taille du véhicule et de la distance. Vous voyez le montant exact avant d\'accepter chaque job. Vous recevez 75 % du prix du déneigement ; les taxes et les frais de service ne sont pas partagés. Les pourboires sont à 100 % pour vous.'**
   String get workerFaq_a14;
 
   /// No description provided for @workerFaq_q15.

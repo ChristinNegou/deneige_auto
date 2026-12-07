@@ -68,7 +68,7 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
 
     try {
       final dio = sl<Dio>();
-      final response = await dio.get('/reservations/${_currentJob.id}');
+      final response = await dio.get('/workers/jobs/${_currentJob.id}');
 
       if (!mounted) return;
 
@@ -1102,7 +1102,7 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
                     ),
                   ),
                 ).then((reported) {
-                  if (reported == true) {
+                  if (reported == true && mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Row(

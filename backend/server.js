@@ -134,10 +134,10 @@ app.use(compression({
 
 // Middleware spécial pour les webhooks Stripe (doit recevoir le raw body AVANT express.json())
 app.use('/api/webhooks/stripe', express.raw({ type: 'application/json' }));
-app.use('/api/payments/webhook', express.raw({ type: 'application/json' }), (req, res, next) => {
-    req.rawBody = req.body;
-    next();
-});
+// Ancienne adresse, gardee si elle est encore configuree chez Stripe :
+// meme traitement que /api/webhooks/stripe (un seul code pour les evenements)
+app.post('/api/payments/webhook', express.raw({ type: 'application/json' }),
+    (req, res) => require('./routes/webhooks').handleStripeWebhook(req, res));
 
 // Middleware JSON pour les autres routes avec limite de taille
 app.use(express.json({ limit: '10mb' }));

@@ -1,6 +1,5 @@
 import 'package:deneige_auto/features/payment/domain/entities/payment.dart';
 import 'package:deneige_auto/features/payment/domain/entities/payment_method.dart';
-import 'package:deneige_auto/features/payment/domain/entities/refund.dart';
 
 /// Fixtures pour les tests de paiement
 class PaymentFixtures {
@@ -161,56 +160,6 @@ class PaymentFixtures {
         last4: '${4242 + index}',
         isDefault: withDefault && index == 0,
       ),
-    );
-  }
-
-  /// Cree un remboursement
-  static Refund createRefund({
-    String? id,
-    String? paymentId,
-    String? reservationId,
-    double? amount,
-    RefundStatus status = RefundStatus.succeeded,
-    RefundReason reason = RefundReason.requestedByCustomer,
-  }) {
-    return Refund(
-      id: id ?? 'refund-123',
-      paymentId: paymentId ?? 'payment-123',
-      reservationId: reservationId ?? 'reservation-123',
-      amount: amount ?? 25.0,
-      status: status,
-      reason: reason,
-      createdAt: _now,
-      processedAt: status == RefundStatus.succeeded ? _now : null,
-    );
-  }
-
-  /// Cree un remboursement en attente
-  static Refund createPendingRefund({
-    String? id,
-    double? amount,
-  }) {
-    return createRefund(
-      id: id,
-      amount: amount,
-      status: RefundStatus.pending,
-    );
-  }
-
-  /// Cree un remboursement echoue
-  static Refund createFailedRefund({
-    String? id,
-    String? failureReason,
-  }) {
-    return Refund(
-      id: id ?? 'refund-failed-123',
-      paymentId: 'payment-123',
-      reservationId: 'reservation-123',
-      amount: 25.0,
-      status: RefundStatus.failed,
-      reason: RefundReason.requestedByCustomer,
-      createdAt: _now,
-      failureReason: failureReason ?? 'Fonds insuffisants',
     );
   }
 }

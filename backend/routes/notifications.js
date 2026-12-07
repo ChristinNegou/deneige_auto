@@ -13,7 +13,6 @@ const {
     markAllAsRead,
     deleteNotification,
     clearAllNotifications,
-    sendNotificationToClient,
     getWorkerNotifications,
     createWorkerNotification,
     broadcastZoneNotification,
@@ -75,12 +74,6 @@ router.patch('/mark-all-read', protect, markAllAsRead);
 router.delete('/clear-all', protect, clearAllNotifications);
 
 // --- Envoi de notifications ---
-
-/**
- * POST /api/notifications/send-to-client
- * Envoie une notification à un client (utilisé par les déneigeurs).
- */
-router.post('/send-to-client', protect, sendNotificationToClient);
 
 /**
  * POST /api/notifications/worker/:workerId

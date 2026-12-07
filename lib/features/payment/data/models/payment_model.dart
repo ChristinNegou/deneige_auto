@@ -72,6 +72,7 @@ class PaymentModel extends Payment {
       case 'pending':
         return PaymentStatus.pending;
       case 'processing':
+      case 'pending_refund': // remboursement en cours de traitement
         return PaymentStatus.processing;
       case 'failed':
         return PaymentStatus.failed;

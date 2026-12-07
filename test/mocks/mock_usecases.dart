@@ -26,7 +26,6 @@ import 'package:deneige_auto/features/payment/domain/usecases/get_payment_method
 import 'package:deneige_auto/features/payment/domain/usecases/save_payment_method_usecase.dart';
 import 'package:deneige_auto/features/payment/domain/usecases/delete_payment_method_usecase.dart';
 import 'package:deneige_auto/features/payment/domain/usecases/set_default_payment_method_usecase.dart';
-import 'package:deneige_auto/features/payment/domain/usecases/process_refund_usecase.dart';
 
 // Notification Use Cases
 import 'package:deneige_auto/features/notifications/domain/usecases/get_notifications_usecase.dart';
@@ -97,8 +96,6 @@ class MockDeletePaymentMethodUseCase extends Mock
 
 class MockSetDefaultPaymentMethodUseCase extends Mock
     implements SetDefaultPaymentMethodUseCase {}
-
-class MockProcessRefundUseCase extends Mock implements ProcessRefundUseCase {}
 
 // ==================== NOTIFICATION USE CASES ====================
 class MockGetNotificationsUseCase extends Mock

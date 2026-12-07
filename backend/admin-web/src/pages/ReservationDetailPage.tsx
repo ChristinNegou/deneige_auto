@@ -93,7 +93,7 @@ export function ReservationDetailPage() {
   const r = query.data.reservation;
   const status = reservationStatus(r.status);
   const pay = paymentStatus(r.paymentStatus);
-  const canRefund = ['paid', 'partially_refunded'].includes(r.paymentStatus ?? '') && refundable(r) > 0;
+  const canRefund = ['paid', 'partially_refunded', 'pending_refund'].includes(r.paymentStatus ?? '') && refundable(r) > 0;
 
   const timeline: [string, string | null | undefined][] = [
     ['Créée', r.createdAt],

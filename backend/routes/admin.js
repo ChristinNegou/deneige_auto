@@ -17,7 +17,8 @@ const { runFullCleanup, getDatabaseStats, RETENTION_CONFIG } = require('../servi
 const identityVerificationService = require('../services/identityVerificationService');
 const { getUserStats } = require('../services/userStatsService');
 const { documentUrl } = require('../config/cloudinary');
-const { payoutReservation, payoutTip, workerShareOf, recoverWorkerShare } = require('../services/payoutService');
+const { payoutReservation, payoutTip, recoverWorkerShare } = require('../services/payoutService');
+const { workerShareOf, platformFeeOf } = require('../services/pricingService');
 
 const adminOnly = authorize('admin');
 
@@ -640,8 +641,10 @@ router.get('/reservations/:id', protect, adminOnly, async (req, res) => {
  */
 router.patch('/reservations/:id', protect, adminOnly, async (req, res) => {
     try {
-        // Whitelist des champs modifiables pour les réservations
-        const allowedFields = ['status', 'workerNotes', 'adminNotes', 'priority'];
+        // Whitelist des champs modifiables pour les réservations. Pas le
+        // statut : "terminee" sans versement ou "annulee" sans remboursement
+        // casseraient l'argent ; passer par le remboursement ou les litiges.
+        const allowedFields = ['workerNotes', 'adminNotes', 'priority'];
         const updateData = {};
 
         for (const field of allowedFields) {
@@ -1327,7 +1330,10 @@ router.post('/workers/:id/reset-warnings', protect, adminOnly, async (req, res) 
         worker.workerProfile.warningCount = 0;
         worker.workerProfile.isSuspended = false;
         worker.workerProfile.suspendedAt = null;
+        worker.workerProfile.suspendedUntil = null;
         worker.workerProfile.suspensionReason = null;
+        // Les points de fiabilite repartent de zero
+        worker.workerProfile.incidentsResetAt = new Date();
         await worker.save();
 
         // Notifier le worker
@@ -1872,7 +1878,7 @@ router.post('/finance/fix-payouts', protect, adminOnly, async (req, res) => {
                 { 'payout.platformFee': null },
                 { 'payout.platformFee': 0 }
             ]
-        }).select('_id totalPrice tipAmount payout paymentIntentId');
+        }).select('_id totalPrice tipAmount payout paymentIntentId pricing');
 
         const summary = {
             found: reservationsToFix.length,
@@ -1884,7 +1890,6 @@ router.post('/finance/fix-payouts', protect, adminOnly, async (req, res) => {
             details: []
         };
 
-        const PLATFORM_FEE_PERCENT = 0.25; // 25%
         const STRIPE_FEE_PERCENT = 0.029; // 2.9%
         const STRIPE_FEE_FIXED = 0.30; // $0.30
 
@@ -1893,9 +1898,9 @@ router.post('/finance/fix-payouts', protect, adminOnly, async (req, res) => {
             const tipAmount = reservation.tipAmount || 0;
 
             // Calcul des frais
-            const platformFee = totalPrice * PLATFORM_FEE_PERCENT;
-            // Part du deneigeur sans le pourboire (verse a part)
-            const workerAmount = workerShareOf(totalPrice);
+            // Commission + frais, et part du deneigeur (sans pourboire, hors taxes)
+            const platformFee = platformFeeOf(reservation);
+            const workerAmount = workerShareOf(reservation);
             const stripeFee = (totalPrice + tipAmount) * STRIPE_FEE_PERCENT + STRIPE_FEE_FIXED;
 
             summary.totalRevenue += totalPrice;
@@ -1980,7 +1985,7 @@ router.post('/finance/process-pending-payouts', protect, adminOnly, async (req, 
             const detail = {
                 reservationId: reservation._id,
                 workerName: worker ? `${worker.firstName} ${worker.lastName}` : 'N/A',
-                amount: Math.round(((jobDue ? workerShareOf(reservation.totalPrice) : 0) + (tipDue ? reservation.tipAmount : 0)) * 100) / 100,
+                amount: Math.round(((jobDue ? workerShareOf(reservation) : 0) + (tipDue ? reservation.tipAmount : 0)) * 100) / 100,
                 currentStatus: reservation.payout?.status,
                 hasStripeConnect: !!worker?.workerProfile?.stripeConnectId,
             };

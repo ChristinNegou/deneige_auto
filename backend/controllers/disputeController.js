@@ -5,6 +5,7 @@ const Notification = require('../models/Notification');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { sendPushNotification, sendMulticastNotification } = require('../services/firebaseService');
 const { recoverWorkerShare } = require('../services/payoutService');
+const { cancelExpiredJob } = require('../services/expiredJobsService');
 
 // Configuration des pénalités
 const PENALTY_CONFIG = {
@@ -620,26 +621,68 @@ exports.reportNoShow = async (req, res) => {
 
         await dispute.save();
 
-        // Notifier le worker
-        const clientName = client ? `${client.firstName} ${client.lastName}` : 'Un client';
-        const departureTimeStr = reservation.departureTime.toLocaleString('fr-CA', {
-            day: 'numeric',
-            month: 'long',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
-
-        await sendNotification(
-            reservation.workerId._id,
-            '🚨 Signalement d\'absence',
-            `${clientName} a signalé que vous n'êtes pas venu pour le déneigement prévu le ${departureTimeStr}. Vous avez ${DEADLINES.response}h pour contester ce signalement en fournissant votre version des faits. Sans réponse, le litige sera résolu automatiquement en faveur du client.`,
-            'dispute',
-            { disputeId: dispute._id, reservationId, urgent: true }
-        );
-
-        // Si éligible à la résolution automatique, traiter immédiatement
+        // Deneigeur jamais arrive : meme issue qu'un travail expire (annule,
+        // client rembourse en entier, 3 points de fiabilite), tout de suite.
+        // Le client n'a pas a attendre la reponse du deneigeur, comme sur les
+        // plateformes de livraison quand le livreur ne se presente pas.
+        let autoResolved = false;
         if (autoResolutionEligible) {
-            await this.processAutoResolution(dispute._id);
+            const fresh = await Reservation.findById(reservationId)
+                .populate('userId', 'firstName lastName email fcmToken')
+                .populate('workerId', 'firstName lastName fcmToken')
+                .populate('vehicle', 'make model');
+            const result = await cancelExpiredJob(fresh, {
+                now: true,
+                cancelReason: 'Déneigeur absent (signalé par le client)',
+                notifyClient: false,
+            });
+
+            if (result.action === 'cancelled') {
+                autoResolved = true;
+                dispute.status = 'resolved';
+                dispute.resolution = {
+                    decision: 'favor_claimant',
+                    refundAmount: reservation.totalPrice,
+                    refundProcessed: Boolean(result.refunded),
+                    refundProcessedAt: result.refunded ? new Date() : undefined,
+                    notes: `Résolution automatique : ${autoResolutionReason}`,
+                    resolvedAt: new Date(),
+                };
+                dispute.autoResolution.processedAt = new Date();
+                dispute.addHistory('resolved', 'Absence confirmée : réservation annulée et remboursée', null);
+                await dispute.save();
+                await Reservation.updateOne({ _id: reservationId }, { 'dispute.disputeStatus': 'resolved' });
+
+                await sendNotification(
+                    req.user.id,
+                    'Absence du déneigeur confirmée',
+                    result.refunded
+                        ? `Votre réservation est annulée et ${reservation.totalPrice.toFixed(2)} $ vous sont remboursés en entier (5 à 10 jours ouvrables selon votre banque).`
+                        : `Votre réservation est annulée. Le remboursement complet de ${reservation.totalPrice.toFixed(2)} $ est en cours.`,
+                    'dispute',
+                    { disputeId: dispute._id, reservationId }
+                );
+            }
+        }
+
+        // Travail marque termine ou deneigeur arrive : un admin tranche
+        if (!autoResolved) {
+            const clientName = client ? `${client.firstName} ${client.lastName}` : 'Un client';
+            const departureTimeStr = reservation.departureTime.toLocaleString('fr-CA', {
+                day: 'numeric',
+                month: 'long',
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZone: 'America/Toronto',
+            });
+
+            await sendNotification(
+                reservation.workerId._id,
+                'Signalement d\'absence',
+                `${clientName} signale que vous n'êtes pas venu pour le déneigement prévu le ${departureTimeStr}. Donnez votre version dans les ${DEADLINES.response} h depuis vos litiges : un administrateur examinera le dossier avant toute décision.`,
+                'dispute',
+                { disputeId: dispute._id, reservationId, urgent: true }
+            );
         }
 
         res.status(201).json({
@@ -650,6 +693,7 @@ exports.reportNoShow = async (req, res) => {
                 status: dispute.status,
                 autoResolutionEligible,
                 autoResolutionReason,
+                autoResolved,
             },
         });
     } catch (error) {
@@ -1596,97 +1640,6 @@ exports.getDisputeStats = async (req, res) => {
             success: false,
             message: error.message,
         });
-    }
-};
-
-// ============== AUTO-RESOLUTION ==============
-
-// @desc    Traiter la résolution automatique
-// @access  Internal
-exports.processAutoResolution = async (disputeId) => {
-    try {
-        const dispute = await Dispute.findById(disputeId)
-            .populate('reservation')
-            .populate('respondent.user');
-
-        if (!dispute || !dispute.autoResolution?.eligible) {
-            return { success: false, reason: 'Not eligible for auto-resolution' };
-        }
-
-        // No-show automatique
-        if (dispute.type === 'no_show') {
-            dispute.resolution = {
-                decision: 'favor_claimant',
-                refundAmount: dispute.reservation?.totalPrice || dispute.claimedAmount,
-                workerPenalty: determinePenalty('noShow', dispute.respondent.user?.workerProfile?.noShowCount || 1),
-                notes: `Résolution automatique: ${dispute.autoResolution.reason}`,
-                resolvedAt: new Date(),
-            };
-
-            dispute.status = 'resolved';
-            dispute.autoResolution.processedAt = new Date();
-
-            // Traiter le remboursement
-            if (dispute.reservation && dispute.resolution.refundAmount > 0) {
-                const refundResult = await processRefund(
-                    dispute.reservation,
-                    dispute.resolution.refundAmount,
-                    'No-show confirmé automatiquement',
-                    { chargeWorker: true }
-                );
-
-                if (refundResult.success) {
-                    dispute.resolution.refundProcessed = true;
-                    dispute.resolution.refundProcessedAt = new Date();
-                    dispute.resolution.stripeRefundId = refundResult.refundId;
-                }
-            }
-
-            // Appliquer la pénalité au worker
-            await applyPenalty(
-                dispute.respondent.user._id,
-                dispute.resolution.workerPenalty,
-                'No-show confirmé automatiquement'
-            );
-
-            dispute.addHistory('resolved', 'Résolution automatique - No-show confirmé', null);
-            await dispute.save();
-
-            // Notifier le client (plaignant)
-            const refundAmount = dispute.resolution.refundAmount;
-            await sendNotification(
-                dispute.claimant.user,
-                '✅ Absence confirmée - Remboursement en cours',
-                `Votre signalement d'absence a été confirmé automatiquement car le déneigeur n'a pas contesté dans le délai imparti. Un remboursement de ${refundAmount.toFixed(2)}$ sera crédité sur votre carte sous 5-10 jours ouvrables. Nous nous excusons pour ce désagrément.`,
-                'dispute',
-                { disputeId: dispute._id, refundAmount }
-            );
-
-            // Notifier le worker (défendeur)
-            const penaltyLabels = {
-                warning: 'un avertissement',
-                suspension_3days: 'une suspension de 3 jours',
-                suspension_7days: 'une suspension de 7 jours',
-                suspension_30days: 'une suspension de 30 jours',
-                permanent_ban: 'un bannissement permanent',
-            };
-            const penaltyLabel = penaltyLabels[dispute.resolution.workerPenalty] || 'une pénalité';
-
-            await sendNotification(
-                dispute.respondent.user._id,
-                '⚠️ Absence confirmée - Pénalité appliquée',
-                `Le signalement d'absence n'ayant pas été contesté dans le délai de 24h, il a été confirmé automatiquement. Conséquence: ${penaltyLabel} a été appliqué(e) à votre compte. Veuillez respecter vos engagements pour maintenir votre réputation.`,
-                'dispute',
-                { disputeId: dispute._id, penalty: dispute.resolution.workerPenalty }
-            );
-
-            return { success: true, resolution: dispute.resolution };
-        }
-
-        return { success: false, reason: 'Auto-resolution not implemented for this type' };
-    } catch (error) {
-        console.error('Error in auto-resolution:', error);
-        return { success: false, error: error.message };
     }
 };
 

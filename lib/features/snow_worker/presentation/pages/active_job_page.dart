@@ -91,7 +91,7 @@ class _ActiveJobPageState extends State<ActiveJobPage> {
   Future<void> _checkJobStatus() async {
     if (_isJobCancelled || !mounted) return;
     try {
-      final response = await sl<Dio>().get('/reservations/${_job.id}');
+      final response = await sl<Dio>().get('/workers/jobs/${_job.id}');
       if (!mounted) return;
       final data = response.data['data'];
       if (response.statusCode == 200 &&

@@ -1,7 +1,6 @@
 import 'package:dartz/dartz.dart';
 import '../../../../core/errors/failures.dart';
 import '../entities/photo_analysis.dart';
-import '../entities/price_estimation.dart';
 import '../entities/smart_match.dart';
 import '../entities/demand_prediction.dart';
 import '../entities/dispute_analysis.dart';
@@ -13,16 +12,6 @@ export '../entities/dispute_analysis.dart';
 export '../entities/ai_status.dart';
 
 abstract class AIFeaturesRepository {
-  /// Estime le prix d'une reservation
-  Future<Either<Failure, PriceEstimation>> estimatePrice({
-    required List<String> serviceOptions,
-    required int snowDepthCm,
-    required int timeUntilDepartureMinutes,
-    String? weatherCondition,
-    Map<String, dynamic>? location,
-    double? distanceKm,
-  });
-
   /// Analyse les photos d'une reservation
   Future<Either<Failure, PhotoAnalysis>> analyzePhotos(String reservationId);
 

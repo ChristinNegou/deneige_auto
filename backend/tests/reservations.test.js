@@ -661,3 +661,247 @@ describe('Reservation Routes', () => {
     });
   });
 });
+
+describe('PATCH /api/reservations/:id/cancel-by-worker', () => {
+  const Notification = require('../models/Notification');
+  const stripe = require('stripe')();
+  let app;
+  let client;
+  let vehicle;
+  let worker;
+  let workerToken;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/api/reservations', require('../routes/reservations'));
+  });
+
+  beforeEach(async () => {
+    client = await createTestUser({ email: `client${Date.now()}@example.com` });
+    vehicle = await createTestVehicle(client._id);
+    worker = await createTestWorker({ email: `worker${Date.now()}@example.com` });
+    workerToken = generateAuthToken(worker);
+    stripe.refunds.create.mockClear();
+  });
+
+  const cancel = (id) => request(app)
+    .patch(`/api/reservations/${id}/cancel-by-worker`)
+    .set('Authorization', `Bearer ${workerToken}`)
+    .send({ reasonCode: 'vehicle_breakdown', reason: 'Panne' });
+
+  it('reopens a paid job for another worker while there is still time', async () => {
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'enRoute',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      paymentIntentId: 'pi_reopen',
+      assignedAt: new Date(),
+      workerEnRouteAt: new Date(),
+    });
+
+    const res = await cancel(job._id);
+
+    expect(res.status).toBe(200);
+    expect(res.body.reservation.status).toBe('pending');
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('pending');
+    expect(after.workerId).toBeNull();
+    expect(after.workerEnRouteAt).toBeNull();
+    expect(after.paymentStatus).toBe('paid');
+    expect(after.dispatch.notifiedWorkers.map(String)).toContain(String(worker._id));
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+    // Le client sait qu'on cherche un autre deneigeur
+    expect(await Notification.countDocuments({ userId: client._id, type: 'searchingWorker' })).toBe(1);
+  });
+
+  it('cancels and refunds the client in full when the deadline has passed', async () => {
+    stripe.refunds.create.mockResolvedValueOnce({ id: 're_worker', status: 'succeeded' });
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'assigned',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      paymentIntentId: 'pi_late',
+      totalPrice: 28.75,
+      departureTime: new Date(Date.now() + 10 * 60 * 1000),
+      deadlineTime: new Date(Date.now() - 20 * 60 * 1000),
+    });
+
+    const res = await cancel(job._id);
+
+    expect(res.status).toBe(200);
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.cancelledBy).toBe('worker');
+    expect(after.paymentStatus).toBe('refunded');
+    expect(after.refundAmount).toBe(28.75);
+    expect(stripe.refunds.create).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_intent: 'pi_late', amount: 2875 }),
+      { idempotencyKey: `worker_cancel_refund_${job._id}` },
+    );
+  });
+
+  it('leaves a failed refund for the admin to retry', async () => {
+    stripe.refunds.create.mockRejectedValueOnce(new Error('Stripe indisponible'));
+    const job = await createTestReservation(client._id, vehicle._id, {
+      status: 'assigned',
+      workerId: worker._id,
+      paymentStatus: 'paid',
+      paymentIntentId: 'pi_late_fail',
+      deadlineTime: new Date(Date.now() - 5 * 60 * 1000),
+    });
+
+    await cancel(job._id);
+
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.paymentStatus).toBe('pending_refund');
+  });
+});
+
+describe('client cancellation (PATCH cancel-by-client and legacy DELETE)', () => {
+  const stripe = require('stripe')();
+  let app;
+  let client;
+  let token;
+  let vehicle;
+  let worker;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/api/reservations', require('../routes/reservations'));
+  });
+
+  beforeEach(async () => {
+    client = await createTestUser({ email: `cc${Date.now()}@example.com` });
+    token = generateAuthToken(client);
+    vehicle = await createTestVehicle(client._id);
+    worker = await createTestWorker({ email: `cw${Date.now()}@example.com` });
+    stripe.refunds.create.mockClear();
+    stripe.transfers.create.mockClear();
+  });
+
+  const paid = (overrides) => createTestReservation(client._id, vehicle._id, {
+    paymentStatus: 'paid',
+    paymentIntentId: `pi_${Date.now()}`,
+    totalPrice: 40,
+    ...overrides,
+  });
+
+  it('charges 50% when the worker is on the way, refunds the rest once', async () => {
+    stripe.refunds.create.mockResolvedValueOnce({ id: 're_half', status: 'succeeded' });
+    const job = await paid({ status: 'enRoute', workerId: worker._id });
+
+    const res = await request(app)
+      .patch(`/api/reservations/${job._id}/cancel-by-client`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ reason: 'Plus besoin' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.billing).toMatchObject({ cancellationFeeAmount: 20, refundAmount: 20 });
+    expect(stripe.refunds.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 2000 }),
+      { idempotencyKey: `client_cancel_refund_${job._id}` },
+    );
+    const after = await Reservation.findById(job._id);
+    expect(after.paymentStatus).toBe('partially_refunded');
+    expect(after.refundAmount).toBe(20);
+    // 75 % des frais au deneigeur
+    expect(stripe.transfers.create.mock.calls[0][0].amount).toBe(1500);
+  });
+
+  it('does not claim a refund that Stripe refused', async () => {
+    stripe.refunds.create.mockRejectedValueOnce(new Error('Stripe indisponible'));
+    const job = await paid({ status: 'pending' });
+
+    const res = await request(app)
+      .patch(`/api/reservations/${job._id}/cancel-by-client`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.paymentStatus).toBe('pending_refund');
+    expect(after.refundAmount || 0).toBe(0);
+  });
+
+  it('refunds through the legacy DELETE route too', async () => {
+    stripe.refunds.create.mockResolvedValueOnce({ id: 're_legacy', status: 'succeeded' });
+    const job = await paid({ status: 'assigned', workerId: worker._id });
+
+    const res = await request(app)
+      .delete(`/api/reservations/${job._id}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    const after = await Reservation.findById(job._id);
+    expect(after.status).toBe('cancelled');
+    expect(after.cancelledBy).toBe('client');
+    expect(after.paymentStatus).toBe('refunded');
+  });
+
+  it('no longer exposes the unchecked legacy job routes', async () => {
+    const job = await paid({ status: 'pending' });
+    for (const path of ['assign', 'en-route', 'start']) {
+      const res = await request(app)
+        .patch(`/api/reservations/${job._id}/${path}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(404);
+    }
+    expect((await Reservation.findById(job._id)).status).toBe('pending');
+  });
+});
+
+describe('POST /api/reservations departure rules', () => {
+  let app;
+  let client;
+  let token;
+  let vehicle;
+
+  beforeAll(() => {
+    app = express();
+    app.use(express.json());
+    app.use('/api/reservations', require('../routes/reservations'));
+  });
+
+  beforeEach(async () => {
+    client = await createTestUser({ email: `dr${Date.now()}@example.com` });
+    token = generateAuthToken(client);
+    vehicle = await createTestVehicle(client._id);
+  });
+
+  const create = (departureInMinutes, extra = {}) => request(app)
+    .post('/api/reservations')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      vehicleId: vehicle._id.toString(),
+      customLocation: '456 Rue Test, Montreal',
+      departureTime: new Date(Date.now() + departureInMinutes * 60 * 1000).toISOString(),
+      totalPrice: 30,
+      paymentMethod: 'card',
+      latitude: 45.5017,
+      longitude: -73.5673,
+      ...extra,
+    });
+
+  it('sets the deadline 30 minutes before departure, whatever the app sent', async () => {
+    const res = await create(120, { deadlineTime: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
+
+    expect(res.status).toBe(201);
+    const saved = await Reservation.findById(res.body.reservation.id);
+    expect(saved.departureTime - saved.deadlineTime).toBe(30 * 60 * 1000);
+  });
+
+  it('refuses a departure too close for a worker to come', async () => {
+    const res = await create(40);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('DEPARTURE_TOO_SOON');
+    expect(await Reservation.countDocuments({ userId: client._id })).toBe(0);
+  });
+
+  it('refuses a departure more than 31 days ahead, or an invalid one', async () => {
+    expect((await create(32 * 24 * 60)).body.code).toBe('DEPARTURE_TOO_FAR');
+    expect((await create(0, { departureTime: 'demain' })).body.code).toBe('INVALID_DEPARTURE');
+  });
+});
