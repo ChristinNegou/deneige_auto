@@ -75,6 +75,9 @@ class AppConfig {
   static const double defaultLongitude = -72.5476;
 
   // --- Regles metier ---
+  /// Reservation au plus tard dans 31 jours (MAX_BOOKING_DAYS du serveur).
+  static const int maxBookingDays = 31;
+
   static const int minReservationTimeMinutes =
       60; // 60 min avant l'heure de sortie
   static const int maxSimultaneousJobsPerWorker = 3;

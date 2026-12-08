@@ -930,6 +930,9 @@ router.patch('/jobs/:id/en-route', protect, authorize('snowWorker'), async (req,
             });
         }
 
+        // Enregistre seulement si rien n'a change entre-temps (client qui
+        // annule, expiration) : sinon on reprendrait un travail annule et rembourse
+        reservation.$where = { status: reservation.status };
         reservation.status = 'enRoute';
         reservation.workerEnRouteAt = new Date();
         if (latitude && longitude) {
@@ -941,7 +944,16 @@ router.patch('/jobs/:id/en-route', protect, authorize('snowWorker'), async (req,
         if (estimatedMinutes) {
             reservation.estimatedArrivalTime = new Date(Date.now() + estimatedMinutes * 60 * 1000);
         }
-        await reservation.save();
+        try {
+            await reservation.save();
+        } catch (saveError) {
+            if (saveError.name !== 'DocumentNotFoundError') throw saveError;
+            return res.status(409).json({
+                success: false,
+                code: 'JOB_CHANGED',
+                message: 'Ce travail vient de changer (annulé par le client ou expiré). Rafraîchissez.',
+            });
+        }
 
         // Populate for response
         await reservation.populate('userId', 'firstName lastName phoneNumber');
@@ -998,10 +1010,22 @@ router.patch('/jobs/:id/start', protect, authorize('snowWorker'), async (req, re
             });
         }
 
+        // Enregistre seulement si rien n'a change entre-temps (client qui
+        // annule, expiration) : sinon on reprendrait un travail annule et rembourse
+        reservation.$where = { status: reservation.status };
         reservation.status = 'inProgress';
         reservation.startedAt = new Date();
         reservation.workerArrivedAt = new Date();
-        await reservation.save();
+        try {
+            await reservation.save();
+        } catch (saveError) {
+            if (saveError.name !== 'DocumentNotFoundError') throw saveError;
+            return res.status(409).json({
+                success: false,
+                code: 'JOB_CHANGED',
+                message: 'Ce travail vient de changer (annulé par le client ou expiré). Rafraîchissez.',
+            });
+        }
 
         // Populate for response
         await reservation.populate('userId', 'firstName lastName phoneNumber');

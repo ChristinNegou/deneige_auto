@@ -339,7 +339,7 @@ class _Step3DateTimeScreenState extends State<Step3DateTimeScreen> {
       context: context,
       initialDate: selectedDate ?? _today.add(const Duration(days: 2)),
       firstDate: _today,
-      lastDate: _today.add(const Duration(days: 30)),
+      lastDate: _today.add(Duration(days: AppConfig.maxBookingDays)),
       locale: Localizations.localeOf(context),
     );
     if (picked != null && mounted) _setDate(picked);

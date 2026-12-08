@@ -288,6 +288,10 @@ describe('Part du déneigeur : prix du service, hors taxes et frais', () => {
   });
 
   it('enregistre la décomposition à la création de la réservation', async () => {
+    stripe.paymentIntents.retrieve.mockResolvedValue({
+        id: 'pi_new', status: 'succeeded', amount_received: 1983,
+        metadata: { userId: client._id.toString() },
+      });
     const app = express();
     app.use(express.json());
     app.use('/api/reservations', require('../routes/reservations'));
@@ -302,6 +306,7 @@ describe('Part du déneigeur : prix du service, hors taxes et frais', () => {
         totalPrice: 19.83,
         provinceCode: 'QC',
         paymentMethod: 'card',
+        paymentIntentId: 'pi_new',
         latitude: 46.34,
         longitude: -72.54,
       });

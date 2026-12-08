@@ -336,7 +336,7 @@ class _EditReservationViewState extends State<EditReservationView> {
       context: context,
       initialDate: initialDate,
       firstDate: now,
-      lastDate: now.add(const Duration(days: 30)),
+      lastDate: now.add(Duration(days: AppConfig.maxBookingDays)),
     );
 
     if (selectedDate != null && context.mounted) {

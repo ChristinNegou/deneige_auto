@@ -100,8 +100,7 @@ class NewReservationState extends Equatable {
 
   // Step 3: Date/Heure (anciennement step2)
   bool get canProceedStep3 {
-    return departureDateTime != null &&
-        _validateDateTime(departureDateTime) == null;
+    return departureDateTime != null && _isValidDateTime(departureDateTime);
   }
 
   // Step 4: Options (anciennement step3)
@@ -116,25 +115,17 @@ class NewReservationState extends Equatable {
         calculatedPrice != null;
   }
 
-  String? _validateDateTime(DateTime? dateTime) {
-    if (dateTime == null) return 'Date requise';
-
+  /// Meme fenetre que le serveur : au moins [AppConfig.minReservationTimeMinutes]
+  /// minutes a l'avance, au plus [AppConfig.maxBookingDays] jours.
+  bool _isValidDateTime(DateTime? dateTime) {
+    if (dateTime == null) return false;
     final now = DateTime.now();
     final minTime =
         now.add(Duration(minutes: AppConfig.minReservationTimeMinutes));
-
-    if (dateTime.isBefore(minTime)) {
-      return 'Le départ doit être dans au moins ${AppConfig.minReservationTimeMinutes} minutes';
-    }
-
-    final maxTime = now.add(const Duration(days: 30));
-    if (dateTime.isAfter(maxTime)) {
-      return 'Le départ ne peut pas être dans plus de 30 jours';
-    }
-
+    final maxTime = now.add(Duration(days: AppConfig.maxBookingDays));
     // Toutes les heures sont permises : un client peut partir tres tot
     // (ou tard) et avoir besoin que sa voiture soit deneigee avant.
-    return null;
+    return !dateTime.isBefore(minTime) && !dateTime.isAfter(maxTime);
   }
 
   NewReservationState copyWith({

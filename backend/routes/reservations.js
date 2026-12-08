@@ -298,6 +298,8 @@ const READY_BEFORE_DEPARTURE_MINUTES = 30;
 const MIN_WORKER_LEAD_MINUTES = 15;
 /** Horizon de reservation de l'app (30 jours), plus une journee de marge. */
 const MAX_BOOKING_DAYS = 31;
+/** Ecart minimum entre deux reservations actives du meme vehicule. */
+const DUPLICATE_WINDOW_HOURS = 2;
 
 /**
  * POST /api/reservations
@@ -417,12 +419,32 @@ router.post('/', protect, async (req, res) => {
                 'Le prix de la réservation est invalide. Recommencez la réservation.', 'INVALID_PRICE');
         }
 
-        // Une reservation n'est "payee" que si Stripe le confirme
-        if (paymentIntentId) {
-            const payment = await verifyPayment(paymentIntentId, req.user.id, Number(totalPrice));
-            if (!payment.ok) {
-                return failCreation(res, req, payment.status, payment.message, payment.code);
-            }
+        // Meme vehicule deja reserve autour de cette heure (double tap, client
+        // qui croit que la premiere n'a pas marche) : pas de second paiement
+        // ni de second deneigeur. Le paiement de cette tentative est rembourse.
+        const overlap = await Reservation.exists({
+            userId: req.user.id,
+            vehicle: vehicleId,
+            status: { $nin: ['completed', 'cancelled'] },
+            departureTime: {
+                $gt: new Date(departure.getTime() - DUPLICATE_WINDOW_HOURS * 3600 * 1000),
+                $lt: new Date(departure.getTime() + DUPLICATE_WINDOW_HOURS * 3600 * 1000),
+            },
+        });
+        if (overlap) {
+            return failCreation(res, req, 409,
+                `Ce véhicule a déjà une réservation à moins de ${DUPLICATE_WINDOW_HOURS} heures de ce départ. Consultez vos réservations.`,
+                'VEHICLE_ALREADY_BOOKED');
+        }
+
+        // L'app paie toujours avant de creer la reservation ; une reservation
+        // n'est "payee" que si Stripe le confirme
+        if (!paymentIntentId) {
+            return failCreation(res, req, 402, 'Le paiement est requis pour réserver.', 'PAYMENT_REQUIRED');
+        }
+        const payment = await verifyPayment(paymentIntentId, req.user.id, Number(totalPrice));
+        if (!payment.ok) {
+            return failCreation(res, req, payment.status, payment.message, payment.code);
         }
 
         // Construire l'objet location GeoJSON
@@ -447,8 +469,8 @@ router.post('/', protect, async (req, res) => {
             // Le code postal de l'adresse prime sur la province envoyee par l'app
             pricing: priceBreakdown(Number(totalPrice), provinceFromAddress(address) || provinceCode),
             paymentMethod,
-            paymentIntentId: paymentIntentId || null,
-            paymentStatus: paymentIntentId ? 'paid' : 'pending',
+            paymentIntentId,
+            paymentStatus: 'paid',
             // Localisation GPS (obligatoire)
             location: locationData,
         });
