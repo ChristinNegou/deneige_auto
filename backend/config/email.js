@@ -8,15 +8,15 @@ const isTest = process.env.NODE_ENV === 'test';
 let resend = null;
 const getResend = () => {
     if (!resend) {
-        const apiKey = process.env.RESEND_API_KEY || 'test_key';
+        const apiKey = (process.env.RESEND_API_KEY || '').trim();
 
-        // Validation critique en production
-        if (isProduction && (!apiKey || apiKey === 'test_key')) {
-            console.error('[CRITICAL] RESEND_API_KEY non configurée en production!');
-            throw new Error('RESEND_API_KEY doit être configurée en production');
+        // Sans cle, Resend repond "API key is invalid" : on le dit clairement
+        if (!apiKey && !isTest) {
+            console.error('[CRITICAL] RESEND_API_KEY manquante : ajoutez-la dans backend/.env (local) ou dans les variables Railway (production). Clé sur https://resend.com/api-keys');
+            throw new Error('RESEND_API_KEY non configurée');
         }
 
-        resend = new Resend(apiKey);
+        resend = new Resend(apiKey || 'test_key');
     }
     return resend;
 };
