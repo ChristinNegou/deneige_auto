@@ -40,6 +40,8 @@ class ReservationModel extends Reservation {
     super.locationLatitude,
     super.locationLongitude,
     super.locationAddress,
+    super.originLatitude,
+    super.originLongitude,
   });
 
   factory ReservationModel.fromJson(Map<String, dynamic> json) {
@@ -87,6 +89,11 @@ class ReservationModel extends Reservation {
       locationLatitude: _parseLocationLatitude(json['location']),
       locationLongitude: _parseLocationLongitude(json['location']),
       locationAddress: _parseLocationAddress(json['location']),
+      // Anciennes reservations sans adresse d'origine : l'adresse actuelle
+      originLatitude: _parseLocationLatitude(json['originalLocation']) ??
+          _parseLocationLatitude(json['location']),
+      originLongitude: _parseLocationLongitude(json['originalLocation']) ??
+          _parseLocationLongitude(json['location']),
     );
   }
 

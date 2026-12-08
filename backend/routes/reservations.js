@@ -14,6 +14,7 @@ const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const { parseParkingLocation } = require('../utils/parkingLocation');
 const { minimumTotal, priceBreakdown, provinceFromAddress, workerShareOf } = require('../services/pricingService');
+const { distanceKm, MAX_EDIT_DISTANCE_KM } = require('../utils/geo');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { recordPaidTip, payoutCancellationCompensation } = require('../services/payoutService');
 const { CANCELLATION_POLICY, RELIABILITY } = require('../config/constants');
@@ -472,6 +473,7 @@ router.post('/', protect, async (req, res) => {
             paymentStatus: 'paid',
             // Localisation GPS (obligatoire)
             location: locationData,
+            originalLocation: { coordinates: locationData.coordinates, address: locationData.address },
         });
 
         // ✅ IMPORTANT: Populer les relations avant de renvoyer
@@ -697,6 +699,45 @@ router.put('/:id', protect, async (req, res) => {
             }
             const [oldLng, oldLat] = reservation.location?.coordinates || [];
             locationChanged = lat !== oldLat || lng !== oldLng;
+            const newAddress = typeof address === 'string' ? address.trim() : '';
+
+            if (locationChanged) {
+                // Le rayon se mesure toujours depuis l'adresse de la creation :
+                // des deplacements successifs ne permettent pas de s'en eloigner.
+                // Anciennes reservations : l'adresse actuelle devient l'origine.
+                if (!reservation.originalLocation?.coordinates?.length) {
+                    reservation.originalLocation = {
+                        coordinates: reservation.location?.coordinates,
+                        address: reservation.location?.address,
+                    };
+                }
+                const [originLng, originLat] = reservation.originalLocation.coordinates;
+                const hasOrigin = Number.isFinite(originLat) && Number.isFinite(originLng)
+                    && !(originLat === 0 && originLng === 0);
+                const km = hasOrigin ? distanceKm(originLat, originLng, lat, lng) : 0;
+                if (km > MAX_EDIT_DISTANCE_KM) {
+                    return res.status(400).json({
+                        success: false,
+                        code: 'ADDRESS_TOO_FAR',
+                        distanceKm: Math.round(km),
+                        maxDistanceKm: MAX_EDIT_DISTANCE_KM,
+                        message: `Cette adresse est trop loin de l'adresse d'origine (${Math.round(km)} km, maximum ${MAX_EDIT_DISTANCE_KM} km). Annulez cette réservation et créez-en une nouvelle.`,
+                    });
+                }
+
+                // Les taxes payees dependent de la province du service
+                const paidProvince = reservation.pricing?.provinceCode
+                    || provinceFromAddress(reservation.originalLocation.address);
+                const newProvince = provinceFromAddress(newAddress);
+                if (paidProvince && newProvince && newProvince !== paidProvince) {
+                    return res.status(400).json({
+                        success: false,
+                        code: 'PROVINCE_CHANGE_NOT_ALLOWED',
+                        message: 'Cette adresse est dans une autre province : les taxes payées ne correspondent plus. Annulez cette réservation et créez-en une nouvelle.',
+                    });
+                }
+            }
+
             reservation.location = {
                 type: 'Point',
                 coordinates: [lng, lat],

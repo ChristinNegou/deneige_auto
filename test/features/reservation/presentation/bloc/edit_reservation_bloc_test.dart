@@ -137,4 +137,48 @@ void main() {
       expect(params.latitude, 46.34);
     },
   );
+
+  group('address distance from the original address', () {
+    // Montreal
+    final montreal = paid.copyWith(
+      locationLatitude: 45.5017,
+      locationLongitude: -73.5673,
+      originLatitude: 45.5017,
+      originLongitude: -73.5673,
+      locationAddress: '123 Rue Test, Montreal',
+    );
+
+    blocTest<EditReservationBloc, EditReservationState>(
+      'accepts an address within the limit',
+      build: build,
+      act: (bloc) async {
+        bloc.add(LoadEditReservationData(montreal));
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(const UpdateLocationAddress(
+            address: 'Laval', latitude: 45.57, longitude: -73.69));
+      },
+      wait: const Duration(milliseconds: 50),
+      verify: (bloc) {
+        expect(bloc.state.distanceFromOriginKm, lessThan(20));
+        expect(bloc.state.addressTooFar, false);
+      },
+    );
+
+    blocTest<EditReservationBloc, EditReservationState>(
+      'blocks saving an address more than ${AppConfig.maxEditDistanceKm} km away',
+      build: build,
+      act: (bloc) async {
+        bloc.add(LoadEditReservationData(montreal));
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(const UpdateLocationAddress(
+            address: 'Québec', latitude: 46.81, longitude: -71.21));
+      },
+      wait: const Duration(milliseconds: 50),
+      verify: (bloc) {
+        expect(bloc.state.distanceFromOriginKm, greaterThan(200));
+        expect(bloc.state.addressTooFar, true);
+        expect(bloc.state.canSubmit, false);
+      },
+    );
+  });
 }

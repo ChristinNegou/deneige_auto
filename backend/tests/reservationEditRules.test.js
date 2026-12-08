@@ -75,9 +75,43 @@ describe('Modification d’une réservation payée', () => {
     expect(nowhere.status).toBe(400);
     expect(nowhere.body.code).toBe('INVALID_LOCATION');
 
-    const moved = await edit({ latitude: 46.81, longitude: -71.21, address: 'Québec' });
+    // Laval, a environ 12 km de l'adresse d'origine (Montreal)
+    const moved = await edit({ latitude: 45.57, longitude: -73.69, address: 'Laval' });
     expect(moved.status).toBe(200);
     const saved = await Reservation.findById(reservation._id);
-    expect(saved.location.coordinates).toEqual([-71.21, 46.81]);
+    expect(saved.location.coordinates).toEqual([-73.69, 45.57]);
+  });
+
+  it('refuse une adresse à plus de 20 km de l’adresse d’origine', async () => {
+    // Ville de Quebec : environ 230 km de Montreal
+    const res = await edit({ latitude: 46.81, longitude: -71.21, address: 'Québec' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('ADDRESS_TOO_FAR');
+    expect(res.body.maxDistanceKm).toBe(20);
+    const saved = await Reservation.findById(reservation._id);
+    expect(saved.location.coordinates).toEqual([-73.5673, 45.5017]);
+  });
+
+  it('mesure toujours depuis l’adresse d’origine (pas de déplacements successifs)', async () => {
+    // ~15 km a l'est, accepte
+    const first = await edit({ latitude: 45.5017, longitude: -73.3753, address: 'Longueuil' });
+    expect(first.status).toBe(200);
+    // ~15 km plus loin encore : 30 km de l'origine, refuse
+    const second = await edit({ latitude: 45.5017, longitude: -73.1833, address: 'Plus loin' });
+    expect(second.status).toBe(400);
+    expect(second.body.code).toBe('ADDRESS_TOO_FAR');
+  });
+
+  it('refuse une adresse proche mais dans une autre province (taxes payées)', async () => {
+    const gatineau = await createTestReservation(client._id, vehicle._id, {
+      status: 'pending', paymentStatus: 'paid',
+      departureTime: hours(20), deadlineTime: hours(19.5),
+      location: { type: 'Point', coordinates: [-75.7013, 45.4765], address: '25 Rue Laurier, Gatineau, Québec J8X 4C8' },
+      pricing: { provinceCode: 'QC', taxRate: 0.14975, taxAmount: 3, serviceFee: 1, insuranceFee: 0.5, subtotal: 15 },
+    });
+    const res = await request(app).put(`/api/reservations/${gatineau._id}`).set(auth)
+      .send({ latitude: 45.4215, longitude: -75.6972, address: '111 Wellington St, Ottawa, Ontario K1A 0A9' });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PROVINCE_CHANGE_NOT_ALLOWED');
   });
 });

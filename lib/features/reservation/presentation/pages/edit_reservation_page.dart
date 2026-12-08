@@ -293,20 +293,41 @@ class _EditReservationViewState extends State<EditReservationView> {
       BuildContext context, EditReservationState state) {
     final l10n = AppLocalizations.of(context)!;
     final bloc = context.read<EditReservationBloc>();
+    final maxKm = AppConfig.maxEditDistanceKm.round();
+    final tooFar = state.addressTooFar;
     return _buildSection(
       l10n.reservation_vehicleAddress,
-      AddressAutocompleteField(
-        controller: _addressController,
-        focusNode: _addressFocus,
-        confirmedAddress: state.addressPending ? null : state.locationAddress,
-        biasLatitude: state.locationLatitude,
-        biasLongitude: state.locationLongitude,
-        onEdited: () => bloc.add(AddressEdited()),
-        onSelected: (s) => bloc.add(UpdateLocationAddress(
-          address: s.fullAddress,
-          latitude: s.latitude,
-          longitude: s.longitude,
-        )),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AddressAutocompleteField(
+            controller: _addressController,
+            focusNode: _addressFocus,
+            confirmedAddress:
+                state.addressPending ? null : state.locationAddress,
+            // Suggestions classees autour de l'adresse d'origine
+            biasLatitude: state.originalReservation?.originLatitude ??
+                state.locationLatitude,
+            biasLongitude: state.originalReservation?.originLongitude ??
+                state.locationLongitude,
+            onEdited: () => bloc.add(AddressEdited()),
+            onSelected: (s) => bloc.add(UpdateLocationAddress(
+              address: s.fullAddress,
+              latitude: s.latitude,
+              longitude: s.longitude,
+            )),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tooFar
+                ? l10n.edit_addressTooFar(
+                    state.distanceFromOriginKm!.round(), maxKm)
+                : l10n.edit_addressLimit(maxKm),
+            style: AppTheme.bodySmall.copyWith(
+              color: tooFar ? AppTheme.error : AppTheme.textTertiary,
+            ),
+          ),
+        ],
       ),
     );
   }

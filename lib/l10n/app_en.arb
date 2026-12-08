@@ -449,6 +449,11 @@
   "worker_client": "Client",
   "worker_googleMaps": "Google Maps",
   "worker_waze": "Waze",
+  "worker_directions": "Directions",
+  "worker_directionsOpenWith": "Open with",
+  "worker_directionsUnavailable": "No maps app found on this phone.",
+  "worker_appleMaps": "Apple Maps",
+  "worker_chatAcceptFirst": "Accept this job first to message the client.",
   "worker_service": "Service",
   "worker_snowRemoval": "Snow removal",
   "worker_options": "Options:",
@@ -2341,5 +2346,9 @@
   "rateTip_viewDetails": "View details",
   "tip_paidPending": "{amount} tip paid: it will reach the snow worker shortly.",
   "edit_optionsLocked": "Options are part of the price you paid and can’t be changed. To add or remove one, cancel this reservation (free until a snow worker accepts it) and create a new one.",
-  "edit_sameCategoryVehicles": "Only your vehicles in the same category (same price) are listed."
+  "edit_sameCategoryVehicles": "Only your vehicles in the same category (same price) are listed.",
+  "edit_addressTooFar": "This address is {distance} km from the original address (maximum {max} km). For another area, cancel this reservation and create a new one.",
+  "@edit_addressTooFar": {"placeholders": {"distance": {"type": "int"}, "max": {"type": "int"}}},
+  "edit_addressLimit": "You can move the service up to {max} km from the original address.",
+  "@edit_addressLimit": {"placeholders": {"max": {"type": "int"}}}
 }

@@ -358,6 +358,13 @@ const reservationSchema = new mongoose.Schema({
         },
     },
 
+    // Adresse choisie a la creation : une modification ne peut pas
+    // s'en eloigner de plus de MAX_EDIT_DISTANCE_KM (utils/geo.js).
+    originalLocation: {
+        coordinates: { type: [Number], default: undefined }, // [longitude, latitude]
+        address: { type: String, trim: true },
+    },
+
     // Mise en relation : deneigeurs deja prevenus, alerte "personne n'a
     // encore accepte" envoyee au client.
     dispatch: {

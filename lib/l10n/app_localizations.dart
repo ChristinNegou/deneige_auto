@@ -2462,6 +2462,36 @@ abstract class AppLocalizations {
   /// **'Waze'**
   String get worker_waze;
 
+  /// No description provided for @worker_directions.
+  ///
+  /// In fr, this message translates to:
+  /// **'Itinéraire'**
+  String get worker_directions;
+
+  /// No description provided for @worker_directionsOpenWith.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ouvrir avec'**
+  String get worker_directionsOpenWith;
+
+  /// No description provided for @worker_directionsUnavailable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucune application de cartes trouvée sur ce téléphone.'**
+  String get worker_directionsUnavailable;
+
+  /// No description provided for @worker_appleMaps.
+  ///
+  /// In fr, this message translates to:
+  /// **'Plans'**
+  String get worker_appleMaps;
+
+  /// No description provided for @worker_chatAcceptFirst.
+  ///
+  /// In fr, this message translates to:
+  /// **'Acceptez d\'abord ce job pour pouvoir écrire au client.'**
+  String get worker_chatAcceptFirst;
+
   /// No description provided for @worker_service.
   ///
   /// In fr, this message translates to:
@@ -9703,6 +9733,18 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Seuls vos véhicules de la même catégorie (même prix) sont proposés.'**
   String get edit_sameCategoryVehicles;
+
+  /// No description provided for @edit_addressTooFar.
+  ///
+  /// In fr, this message translates to:
+  /// **'Cette adresse est à {distance} km de l\'adresse d\'origine (maximum {max} km). Pour un autre secteur, annulez cette réservation et créez-en une nouvelle.'**
+  String edit_addressTooFar(int distance, int max);
+
+  /// No description provided for @edit_addressLimit.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous pouvez déplacer le service jusqu\'à {max} km de l\'adresse d\'origine.'**
+  String edit_addressLimit(int max);
 }
 
 class _AppLocalizationsDelegate

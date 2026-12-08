@@ -512,6 +512,11 @@
   "worker_client": "Client",
   "worker_googleMaps": "Google Maps",
   "worker_waze": "Waze",
+  "worker_directions": "Itinéraire",
+  "worker_directionsOpenWith": "Ouvrir avec",
+  "worker_directionsUnavailable": "Aucune application de cartes trouvée sur ce téléphone.",
+  "worker_appleMaps": "Plans",
+  "worker_chatAcceptFirst": "Acceptez d'abord ce job pour pouvoir écrire au client.",
   "worker_service": "Service",
   "worker_snowRemoval": "Déneigement",
   "worker_options": "Options:",
@@ -2463,5 +2468,9 @@
     }
   },
   "edit_optionsLocked": "Les options font partie du prix payé et ne peuvent pas être changées. Pour en ajouter ou en retirer, annulez cette réservation (c’est gratuit tant qu’aucun déneigeur ne l’a acceptée) puis créez-en une nouvelle.",
-  "edit_sameCategoryVehicles": "Seuls vos véhicules de la même catégorie (même prix) sont proposés."
+  "edit_sameCategoryVehicles": "Seuls vos véhicules de la même catégorie (même prix) sont proposés.",
+  "edit_addressTooFar": "Cette adresse est à {distance} km de l'adresse d'origine (maximum {max} km). Pour un autre secteur, annulez cette réservation et créez-en une nouvelle.",
+  "@edit_addressTooFar": {"placeholders": {"distance": {"type": "int"}, "max": {"type": "int"}}},
+  "edit_addressLimit": "Vous pouvez déplacer le service jusqu'à {max} km de l'adresse d'origine.",
+  "@edit_addressLimit": {"placeholders": {"max": {"type": "int"}}}
 }

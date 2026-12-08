@@ -1260,6 +1260,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get worker_waze => 'Waze';
 
   @override
+  String get worker_directions => 'Directions';
+
+  @override
+  String get worker_directionsOpenWith => 'Open with';
+
+  @override
+  String get worker_directionsUnavailable => 'No maps app found on this phone.';
+
+  @override
+  String get worker_appleMaps => 'Apple Maps';
+
+  @override
+  String get worker_chatAcceptFirst =>
+      'Accept this job first to message the client.';
+
+  @override
   String get worker_service => 'Service';
 
   @override
@@ -5343,4 +5359,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get edit_sameCategoryVehicles =>
       'Only your vehicles in the same category (same price) are listed.';
+
+  @override
+  String edit_addressTooFar(int distance, int max) {
+    return 'This address is $distance km from the original address (maximum $max km). For another area, cancel this reservation and create a new one.';
+  }
+
+  @override
+  String edit_addressLimit(int max) {
+    return 'You can move the service up to $max km from the original address.';
+  }
 }

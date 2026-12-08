@@ -56,6 +56,11 @@ class AppConfig {
   static const String defaultCity = 'Trois-Rivières';
   static const String defaultCountryCode = 'CA';
   static const double targetLatitude = 46.3432;
+
+  /// Distance maximale (km) entre la nouvelle adresse d'une reservation
+  /// modifiee et son adresse d'origine. Meme valeur que le serveur
+  /// (backend/utils/geo.js, MAX_EDIT_DISTANCE_KM).
+  static const double maxEditDistanceKm = 20;
   static const double targetLongitude = -72.5476;
 
   /// Distance maximale des travaux proposes a un deneigeur (le serveur ne

@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../../../core/config/app_config.dart';
 import '../../domain/entities/parking_spot.dart';
 import '../../domain/entities/reservation.dart';
@@ -130,7 +131,25 @@ class EditReservationState extends Equatable {
     this.addressPending = false,
   });
 
+  /// Distance (km) entre l'adresse choisie et l'adresse d'origine ; null si
+  /// l'une des deux est inconnue.
+  double? get distanceFromOriginKm {
+    final original = originalReservation;
+    final lat = locationLatitude, lng = locationLongitude;
+    final oLat = original?.originLatitude, oLng = original?.originLongitude;
+    if (lat == null || lng == null || oLat == null || oLng == null) {
+      return null;
+    }
+    if (oLat == 0 && oLng == 0) return null;
+    return Geolocator.distanceBetween(oLat, oLng, lat, lng) / 1000;
+  }
+
+  /// Adresse trop loin de celle de la creation : refusee par le serveur.
+  bool get addressTooFar =>
+      (distanceFromOriginKm ?? 0) > AppConfig.maxEditDistanceKm;
+
   bool get canSubmit =>
+      !addressTooFar &&
       selectedVehicle != null &&
       selectedParkingSpot != null &&
       selectedParkingSpot!.spotNumber.trim().isNotEmpty &&
