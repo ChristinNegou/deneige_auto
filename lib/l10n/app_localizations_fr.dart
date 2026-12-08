@@ -2743,7 +2743,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get wfaq_a23 =>
-      'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 7 jours. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.';
+      'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 72 heures suivant la décision. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.';
 
   @override
   String get wfaq_q24 => 'Comment signaler un client problématique?';
@@ -4975,7 +4975,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get workerFaq_a23 =>
-      'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 7 jours. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.';
+      'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 72 heures suivant la décision. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.';
 
   @override
   String get workerFaq_q24 => 'Comment signaler un client problématique?';

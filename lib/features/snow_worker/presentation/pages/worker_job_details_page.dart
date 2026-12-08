@@ -1048,12 +1048,12 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
 
   /// Check if the worker can report a problem for this job
   bool _canReportProblem() {
-    // Can report for completed jobs within 72 hours
+    // Travail termine : jusqu'a 24 h apres (meme delai que le serveur)
     if (job.status == JobStatus.completed) {
       if (job.completedAt != null) {
         final hoursSinceCompletion =
             DateTime.now().difference(job.completedAt!).inHours;
-        return hoursSinceCompletion < 72;
+        return hoursSinceCompletion < 24;
       }
       return false;
     }

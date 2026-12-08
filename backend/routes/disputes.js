@@ -26,7 +26,6 @@ const {
     getAllDisputes,
     resolveDispute,
     addAdminNote,
-    resolveAppeal,
     getDisputeStats,
     verifyWorkQuality,
     confirmSatisfaction,
@@ -161,12 +160,6 @@ router.post('/:id/resolve', protect, authorize('admin'), validateResolveDispute,
  * Ajoute une note administrative interne à un litige.
  */
 router.post('/:id/admin-note', protect, authorize('admin'), validateMongoId(), addAdminNote);
-
-/**
- * POST /api/disputes/:id/resolve-appeal
- * Résout un appel de litige (admin).
- */
-router.post('/:id/resolve-appeal', protect, authorize('admin'), validateMongoId(), resolveAppeal);
 
 /**
  * POST /api/disputes/verify-quality/:reservationId

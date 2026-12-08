@@ -182,7 +182,7 @@ const disputeSchema = new mongoose.Schema({
         },
         clientPenalty: {
             type: String,
-            enum: ['none', 'warning', 'suspension_7days', 'suspension_30days', 'permanent_ban'],
+            enum: ['none', 'warning', 'suspension_3days', 'suspension_7days', 'suspension_30days', 'permanent_ban'],
             default: 'none',
         },
         notes: String,
@@ -197,6 +197,13 @@ const disputeSchema = new mongoose.Schema({
         },
         refundProcessedAt: Date,
         stripeRefundId: String,
+        // Remboursement refuse par Stripe : un admin doit le refaire
+        refundError: String,
+        // Part du deneigeur reprise par cette decision (rendue s'il gagne en appel)
+        workerShareRecovered: {
+            type: Number,
+            default: 0,
+        },
     },
 
     // Appel

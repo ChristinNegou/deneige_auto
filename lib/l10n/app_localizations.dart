@@ -5051,7 +5051,7 @@ abstract class AppLocalizations {
   /// No description provided for @wfaq_a23.
   ///
   /// In fr, this message translates to:
-  /// **'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 7 jours. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.'**
+  /// **'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 72 heures suivant la décision. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.'**
   String get wfaq_a23;
 
   /// No description provided for @wfaq_q24.
@@ -8963,7 +8963,7 @@ abstract class AppLocalizations {
   /// No description provided for @workerFaq_a23.
   ///
   /// In fr, this message translates to:
-  /// **'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 7 jours. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.'**
+  /// **'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 72 heures suivant la décision. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.'**
   String get workerFaq_a23;
 
   /// No description provided for @workerFaq_q24.

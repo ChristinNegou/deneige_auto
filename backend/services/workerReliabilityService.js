@@ -118,4 +118,39 @@ async function recordIncident(workerId, { kind, reservationId, reason }) {
     };
 }
 
-module.exports = { recordIncident, cancellationKind, windowPointsOf };
+/**
+ * Retire les points d'une defaillance reconnue a tort (ex. absence annulee
+ * en appel) et leve la suspension automatique si les points restants ne la
+ * justifient plus. Les suspensions decidees par un admin ne sont pas touchees.
+ * @returns {Promise<{removed: number, suspensionLifted: boolean}>}
+ */
+async function cancelIncident(workerId, reservationId) {
+    const worker = await User.findById(workerId);
+    const wp = worker?.workerProfile;
+    if (!wp) return { removed: 0, suspensionLifted: false };
+
+    let removed = 0;
+    for (const h of wp.cancellationHistory || []) {
+        if (String(h.reservationId) === String(reservationId) && (h.points || 0) > 0) {
+            removed += h.points;
+            h.points = 0;
+        }
+    }
+    if (removed === 0) return { removed: 0, suspensionLifted: false };
+
+    const now = new Date();
+    const autoSuspended = wp.isSuspended && wp.suspendedUntil && new Date(wp.suspendedUntil) > now
+        && wp.lastAutoSuspensionAt && /points de fiabilité/.test(wp.suspensionReason || '');
+    let suspensionLifted = false;
+    if (autoSuspended && windowPointsOf(wp, now) < RELIABILITY.SUSPENSION_POINTS) {
+        wp.isSuspended = false;
+        wp.suspendedUntil = null;
+        wp.suspensionReason = null;
+        wp.lastAutoSuspensionAt = null;
+        suspensionLifted = true;
+    }
+    await worker.save();
+    return { removed, suspensionLifted };
+}
+
+module.exports = { recordIncident, cancelIncident, cancellationKind, windowPointsOf };

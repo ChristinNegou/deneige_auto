@@ -903,7 +903,8 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
     return false;
   }
 
-  /// Probleme signalable pendant le travail, ou dans les 72 h qui suivent.
+  /// Probleme signalable pendant le travail, ou dans les 24 h qui suivent
+  /// (meme delai que le serveur).
   bool _canReportProblem(Reservation reservation) {
     if (reservation.status == ReservationStatus.cancelled ||
         reservation.workerId == null) {
@@ -912,7 +913,7 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
     if (reservation.status == ReservationStatus.completed) {
       final completedAt = reservation.completedAt;
       return completedAt != null &&
-          DateTime.now().difference(completedAt).inHours < 72;
+          DateTime.now().difference(completedAt).inHours < 24;
     }
     return reservation.status == ReservationStatus.inProgress ||
         reservation.status == ReservationStatus.late;

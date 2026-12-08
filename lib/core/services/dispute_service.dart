@@ -522,28 +522,6 @@ class DisputeService {
     return response.data;
   }
 
-  /// Résoudre un appel (admin)
-  Future<Map<String, dynamic>> resolveAppeal({
-    required String disputeId,
-    required String decision,
-    String? notes,
-    double? newRefundAmount,
-    String? newWorkerPenalty,
-    String? newClientPenalty,
-  }) async {
-    final response = await _dio.post(
-      '/disputes/$disputeId/resolve-appeal',
-      data: {
-        'decision': decision,
-        if (notes != null) 'notes': notes,
-        if (newRefundAmount != null) 'newRefundAmount': newRefundAmount,
-        if (newWorkerPenalty != null) 'newWorkerPenalty': newWorkerPenalty,
-        if (newClientPenalty != null) 'newClientPenalty': newClientPenalty,
-      },
-    );
-    return response.data;
-  }
-
   /// Vérifier la qualité d'un travail (admin)
   Future<Map<String, dynamic>> verifyWorkQuality(String reservationId) async {
     final response = await _dio.post('/disputes/verify-quality/$reservationId');

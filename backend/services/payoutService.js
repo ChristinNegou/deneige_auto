@@ -60,7 +60,15 @@ async function payoutReservation(reservation, worker) {
     if (!worker) worker = await User.findById(reservation.workerId);
     if (!worker) return { status: 'no_worker' };
 
-    const share = workerShareOf(reservation);
+    // Rien n'est encore parti : une part reprise apres un litige (retenue)
+    // reste deduite de ce qui est verse
+    const share = round2(Math.max(0, workerShareOf(reservation) - (payout.reversedAmount || 0)));
+    if (share <= 0) {
+        reservation.payout.workerAmount = 0;
+        reservation.payout.status = 'cancelled';
+        await reservation.save();
+        return { status: 'already_done' };
+    }
     reservation.payout.workerAmount = share;
     reservation.payout.platformFee = platformFeeOf(reservation);
 
@@ -377,6 +385,79 @@ async function recoverWorkerShare(reservation, refundAmount, reason) {
 }
 
 /**
+ * Rend au deneigeur une part reprise apres un litige qu'il gagne finalement
+ * en appel. Le client garde son remboursement : la plateforme absorbe la
+ * perte. Retenue (rien n'etait parti) : la somme redevient a verser.
+ * Virement deja annule : un nouveau virement lui renvoie la somme.
+ * @param {Document} reservation
+ * @param {number} amount - Part a rendre (reprise par la decision annulee)
+ * @param {string} key - Identifiant unique de la restitution (anti-doublon)
+ * @returns {Promise<{restored: number, method?: string, error?: string}>}
+ */
+async function restoreWorkerShare(reservation, amount, key) {
+    const toRestore = round2(Math.min(amount, reservation.payout?.reversedAmount || 0));
+    if (toRestore <= 0) return { restored: 0 };
+    const payout = reservation.payout;
+    const workerId = reservation.workerId?._id || reservation.workerId;
+    const transferred = PAID_STATUSES.includes(payout.status) || (payout.status === 'reversed' && payout.stripeTransferId);
+
+    let method;
+    let transferId;
+    if (transferred) {
+        const worker = workerId ? await User.findById(workerId) : null;
+        if (!worker?.workerProfile?.stripeConnectId) {
+            return { restored: 0, error: 'Compte de paiement du déneigeur introuvable' };
+        }
+        try {
+            const transfer = await stripe.transfers.create(
+                {
+                    amount: Math.round(toRestore * 100),
+                    currency: 'cad',
+                    destination: worker.workerProfile.stripeConnectId,
+                    description: `Part rendue après appel, réservation #${reservation._id}`,
+                    metadata: { kind: 'restore', reservationId: reservation._id.toString(), workerId: worker._id.toString() },
+                },
+                { idempotencyKey: `restore_job_${reservation._id}_${key}` },
+            );
+            transferId = transfer.id;
+            method = 'transfer';
+        } catch (error) {
+            console.error('[payout] Part non rendue au déneigeur:', error.message);
+            return { restored: 0, error: error.message };
+        }
+        payout.reversedAmount = round2(payout.reversedAmount - toRestore);
+        if (payout.status === 'reversed' && payout.reversedAmount <= 0) payout.status = 'paid';
+    } else {
+        method = 'released';
+        payout.reversedAmount = round2(payout.reversedAmount - toRestore);
+        payout.workerAmount = round2((payout.workerAmount || 0) + toRestore);
+        if (payout.status === 'cancelled') payout.status = 'pending';
+    }
+    await reservation.save();
+
+    if (workerId) {
+        await User.findByIdAndUpdate(workerId, { $inc: { 'workerProfile.totalEarnings': toRestore } });
+        await Transaction.create({
+            type: 'payout',
+            status: 'succeeded',
+            amount: toRestore,
+            reservationId: reservation._id,
+            toUserId: workerId,
+            stripeTransferId: transferId,
+            description: `Part rendue après appel, réservation #${reservation._id}`,
+            processedAt: new Date(),
+        }).catch((e) => console.error('[payout] Transaction de restitution non enregistrée:', e.message));
+    }
+
+    // Retenue rendue : versee maintenant si possible (ou laissee en attente)
+    if (method === 'released' && reservation.status === 'completed') {
+        await payoutReservation(reservation);
+    }
+
+    return { restored: toRestore, method };
+}
+
+/**
  * Enregistre un pourboire que le client a paye (PaymentIntent de type "tip"
  * deja verifie) puis le verse au deneigeur. Sans danger si appele deux fois
  * (app + webhook) : un seul pourboire par reservation.
@@ -442,5 +523,6 @@ module.exports = {
     DUE_PAYOUT_STATUSES,
     payoutTip,
     recoverWorkerShare,
+    restoreWorkerShare,
     PAID_STATUSES,
 };

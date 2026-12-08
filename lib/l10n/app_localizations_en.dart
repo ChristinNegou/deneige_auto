@@ -2702,7 +2702,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wfaq_a23 =>
-      'If you disagree with a dispute decision, you can appeal within 7 days. Provide additional evidence (photos, messages, etc.) to support your contestation.';
+      'If you disagree with a dispute decision, you can appeal within 72 hours of the decision. Provide additional evidence (photos, messages, etc.) to support your contestation.';
 
   @override
   String get wfaq_q24 => 'How do I report a problematic client?';
@@ -4901,7 +4901,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workerFaq_a23 =>
-      'If you disagree with the decision on a dispute, you can appeal within 7 days. Provide additional evidence (photos, messages, etc.) to support your case.';
+      'If you disagree with the decision on a dispute, you can appeal within 72 hours of the decision. Provide additional evidence (photos, messages, etc.) to support your case.';
 
   @override
   String get workerFaq_q24 => 'How do I report a problematic client?';

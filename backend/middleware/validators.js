@@ -492,7 +492,7 @@ const validateResolveDispute = [
         .trim()
         .notEmpty()
         .withMessage('La décision est requise')
-        .isIn(['favor_claimant', 'favor_respondent', 'partial_refund', 'full_refund', 'no_action', 'appeal_overturned'])
+        .isIn(['favor_claimant', 'favor_respondent', 'partial_refund', 'full_refund', 'no_action'])
         .withMessage('Décision invalide'),
     body('refundAmount')
         .optional()
