@@ -10,6 +10,7 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { protect, authorize } = require('../middleware/auth');
 const User = require('../models/User');
 const Reservation = require('../models/Reservation');
+const { releaseWorkerJob } = require('../services/jobReleaseService');
 const Notification = require('../models/Notification');
 const SupportRequest = require('../models/SupportRequest');
 const Transaction = require('../models/Transaction');
@@ -74,6 +75,52 @@ router.get('/stats/users', protect, adminOnly, async (req, res) => {
  * Retourne les statistiques globales : utilisateurs, réservations, revenus et support.
  * Inclut les totaux, les données du mois en cours et les tendances.
  */
+// --- Revenus : ce qui est reellement garde ---
+
+/**
+ * Reservations qui rapportent : travaux termines payes (en entier ou en
+ * partie), et annulations dont les frais ont ete retenus. Datees a la fin du
+ * travail ou a l'annulation.
+ */
+const revenueMatch = (since = null, until = null) => {
+    const range = (field) => (since || until
+        ? { [field]: { ...(since && { $gte: since }), ...(until && { $lte: until }) } }
+        : {});
+    return {
+        $or: [
+            { status: 'completed', paymentStatus: { $in: ['paid', 'partially_refunded'] }, ...range('completedAt') },
+            { status: 'cancelled', 'cancellationFee.charged': true, ...range('cancelledAt') },
+        ],
+    };
+};
+
+/** Montant garde : prix moins les remboursements, ou frais d'annulation. */
+const keptExpr = {
+    $cond: [
+        { $eq: ['$status', 'completed'] },
+        { $subtract: ['$totalPrice', { $ifNull: ['$refundAmount', 0] }] },
+        { $ifNull: ['$cancellationFee.amount', 0] },
+    ],
+};
+
+/** Part du deneigeur, moins ce qui lui a ete repris apres un litige. */
+const workerKeptExpr = {
+    $max: [0, {
+        $subtract: [
+            { $ifNull: ['$payout.workerAmount', 0] },
+            {
+                $cond: [
+                    { $in: ['$payout.status', ['paid', 'completed', 'reversed']] },
+                    { $ifNull: ['$payout.reversedAmount', 0] },
+                    0, // pas encore verse : workerAmount est deja reduit
+                ],
+            },
+        ],
+    }],
+};
+
+const earnedAtExpr = { $ifNull: ['$completedAt', '$cancelledAt'] };
+
 router.get('/dashboard', protect, adminOnly, async (req, res) => {
     try {
         const today = new Date();
@@ -139,13 +186,13 @@ router.get('/dashboard', protect, adminOnly, async (req, res) => {
 
         // Revenus
         const revenueStats = await Reservation.aggregate([
-            { $match: { status: 'completed', paymentStatus: 'paid' } },
+            { $match: revenueMatch() },
             {
                 $group: {
                     _id: null,
-                    totalRevenue: { $sum: '$totalPrice' },
+                    totalRevenue: { $sum: keptExpr },
                     totalPlatformFees: { $sum: '$payout.platformFee' },
-                    totalWorkerPayouts: { $sum: '$payout.workerAmount' },
+                    totalWorkerPayouts: { $sum: workerKeptExpr },
                     totalTips: { $sum: '$tipAmount' },
                     totalStripeFees: { $sum: { $ifNull: ['$payout.stripeFee', 0] } },
                     reservationCount: { $sum: 1 },
@@ -154,17 +201,11 @@ router.get('/dashboard', protect, adminOnly, async (req, res) => {
         ]);
 
         const monthlyRevenueStats = await Reservation.aggregate([
-            {
-                $match: {
-                    status: 'completed',
-                    paymentStatus: 'paid',
-                    createdAt: { $gte: thisMonth },
-                },
-            },
+            { $match: revenueMatch(thisMonth) },
             {
                 $group: {
                     _id: null,
-                    revenue: { $sum: '$totalPrice' },
+                    revenue: { $sum: keptExpr },
                     platformFees: { $sum: '$payout.platformFee' },
                     stripeFees: { $sum: { $ifNull: ['$payout.stripeFee', 0] } },
                     tips: { $sum: '$tipAmount' },
@@ -391,6 +432,14 @@ router.patch('/users/:id', protect, adminOnly, async (req, res) => {
     try {
         const { isActive, role, ...updateData } = req.body;
 
+        // Un admin ne se retire pas son propre acces
+        if (req.params.id === String(req.user.id) && (isActive === false || (role && role !== req.user.role))) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vous ne pouvez pas changer votre propre rôle ni désactiver votre compte.',
+            });
+        }
+
         const user = await User.findById(req.params.id);
         if (!user) {
             return res.status(404).json({
@@ -435,6 +484,14 @@ router.post('/users/:id/suspend', protect, adminOnly, async (req, res) => {
     try {
         const { reason, days = 7 } = req.body;
 
+        if (req.params.id === String(req.user.id)) {
+            return res.status(400).json({ success: false, message: 'Vous ne pouvez pas vous suspendre vous-même.' });
+        }
+        const duration = parseInt(days, 10);
+        if (!Number.isInteger(duration) || duration < 1 || duration > 365) {
+            return res.status(400).json({ success: false, message: 'La durée doit être entre 1 et 365 jours.' });
+        }
+
         const user = await User.findById(req.params.id);
         if (!user) {
             return res.status(404).json({
@@ -444,7 +501,7 @@ router.post('/users/:id/suspend', protect, adminOnly, async (req, res) => {
         }
 
         const suspendedUntil = new Date();
-        suspendedUntil.setDate(suspendedUntil.getDate() + parseInt(days));
+        suspendedUntil.setDate(suspendedUntil.getDate() + duration);
 
         // Set suspension at root level (for all users)
         user.isSuspended = true;
@@ -470,9 +527,32 @@ router.post('/users/:id/suspend', protect, adminOnly, async (req, res) => {
             priority: 'urgent',
         });
 
+        // Ses travaux ne doivent pas rester bloques : il n'a plus acces a l'app
+        const jobs = { released: 0, started: 0, activeReservations: 0 };
+        if (user.role === 'snowWorker') {
+            const accepted = await Reservation.find({ workerId: user._id, status: { $in: ['assigned', 'enRoute'] } });
+            for (const job of accepted) {
+                // Pas de points de fiabilite : c'est l'admin qui le retire
+                const released = await releaseWorkerJob(job, user._id, 'Déneigeur suspendu par un administrateur')
+                    .catch((err) => { console.error('⚠️ Travail non libéré:', job._id, err.message); return null; });
+                if (released) jobs.released += 1;
+            }
+            jobs.started = await Reservation.countDocuments({ workerId: user._id, status: 'inProgress' });
+        } else {
+            jobs.activeReservations = await Reservation.countDocuments({
+                userId: user._id, status: { $in: ['pending', 'assigned', 'enRoute', 'inProgress'] },
+            });
+        }
+
+        const details = [];
+        if (jobs.released) details.push(`${jobs.released} travail(aux) accepté(s) libéré(s) pour d’autres déneigeurs ou remboursé(s)`);
+        if (jobs.started) details.push(`${jobs.started} travail(aux) déjà commencé(s) à suivre`);
+        if (jobs.activeReservations) details.push(`${jobs.activeReservations} réservation(s) payée(s) qui continuent`);
+
         res.json({
             success: true,
-            message: `Utilisateur suspendu jusqu'au ${suspendedUntil.toLocaleDateString('fr-CA')}`,
+            message: `Utilisateur suspendu jusqu'au ${suspendedUntil.toLocaleDateString('fr-CA')}${details.length ? `. ${details.join(', ')}.` : ''}`,
+            jobs,
             user,
         });
     } catch (error) {
@@ -920,24 +1000,35 @@ router.post('/notifications/broadcast', protect, adminOnly, async (req, res) => 
                 message: 'Titre et message requis',
             });
         }
+        if (targetRole && !['client', 'snowWorker'].includes(targetRole)) {
+            return res.status(400).json({ success: false, message: 'Destinataires invalides' });
+        }
 
-        const query = targetRole ? { role: targetRole } : {};
-        const users = await User.find(query).select('_id');
+        // Clients et deneigeurs non suspendus (pas les admins)
+        const users = await User.find({
+            role: targetRole || { $in: ['client', 'snowWorker'] },
+            isSuspended: { $ne: true },
+        }).select('_id');
 
-        const notifications = users.map(user => ({
-            userId: user._id,
-            type: 'systemNotification',
-            title,
-            message,
-            priority,
-        }));
-
-        await Notification.insertMany(notifications);
+        // Vraie notification : enregistree ET envoyee en push (selon le
+        // reglage de chacun), par petits groupes
+        let sent = 0;
+        for (let i = 0; i < users.length; i += 20) {
+            const batch = users.slice(i, i + 20);
+            const results = await Promise.allSettled(batch.map((user) => Notification.createNotification({
+                userId: user._id,
+                type: 'systemNotification',
+                title,
+                message,
+                priority,
+            })));
+            sent += results.filter((r) => r.status === 'fulfilled').length;
+        }
 
         res.json({
             success: true,
-            message: `Notification envoyée à ${users.length} utilisateurs`,
-            count: users.length,
+            message: `Annonce envoyée à ${sent} utilisateur(s)`,
+            count: sent,
         });
     } catch (error) {
         console.error('Erreur broadcast notification:', error);
@@ -1115,34 +1206,28 @@ router.get('/reports/revenue', protect, adminOnly, async (req, res) => {
     try {
         const { period = 'month', startDate, endDate } = req.query;
 
+        // Rangee a la date du gain (fin du travail ou annulation), heure du Quebec
         let groupBy;
         switch (period) {
             case 'day':
-                groupBy = { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } };
+                groupBy = { $dateToString: { format: '%Y-%m-%d', date: earnedAtExpr, timezone: 'America/Toronto' } };
                 break;
             case 'week':
-                groupBy = { $week: '$createdAt' };
+                groupBy = { $week: { date: earnedAtExpr, timezone: 'America/Toronto' } };
                 break;
             case 'month':
             default:
-                groupBy = { $dateToString: { format: '%Y-%m', date: '$createdAt' } };
-        }
-
-        const match = { status: 'completed', paymentStatus: 'paid' };
-        if (startDate) match.createdAt = { $gte: new Date(startDate) };
-        if (endDate) {
-            match.createdAt = match.createdAt || {};
-            match.createdAt.$lte = new Date(endDate);
+                groupBy = { $dateToString: { format: '%Y-%m', date: earnedAtExpr, timezone: 'America/Toronto' } };
         }
 
         const report = await Reservation.aggregate([
-            { $match: match },
+            { $match: revenueMatch(startDate ? new Date(startDate) : null, endDate ? new Date(endDate) : null) },
             {
                 $group: {
                     _id: groupBy,
-                    totalRevenue: { $sum: '$totalPrice' },
+                    totalRevenue: { $sum: keptExpr },
                     platformFees: { $sum: '$payout.platformFee' },
-                    workerPayouts: { $sum: '$payout.workerAmount' },
+                    workerPayouts: { $sum: workerKeptExpr },
                     tips: { $sum: '$tipAmount' },
                     count: { $sum: 1 },
                 },

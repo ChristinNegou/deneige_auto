@@ -6,6 +6,7 @@
 
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { clearExpiredSuspension } = require('../utils/suspension');
 
 /**
  * Protège une route en vérifiant le token JWT Bearer.
@@ -41,7 +42,8 @@ exports.protect = async (req, res, next) => {
             });
         }
 
-        // Vérifier si l'utilisateur est suspendu
+        // Vérifier si l'utilisateur est suspendu (levee a sa date de fin)
+        await clearExpiredSuspension(req.user);
         if (req.user.isSuspended) {
             const suspendedUntilStr = req.user.suspendedUntil
                 ? req.user.suspendedUntil.toLocaleDateString('fr-CA')

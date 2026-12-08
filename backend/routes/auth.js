@@ -27,6 +27,7 @@ const {
 const { profilePhotoUpload, handleMulterError } = require('../middleware/fileUpload');
 const { uploadFromBuffer } = require('../config/cloudinary');
 const { formatPhoneNumber } = require('../services/twilioService');
+const { clearExpiredSuspension } = require('../utils/suspension');
 
 // --- Génération de tokens ---
 
@@ -172,7 +173,8 @@ router.post('/login', authLimiter, validateLogin, async (req, res) => {
             });
         }
 
-        // Vérifier si l'utilisateur est suspendu
+        // Vérifier si l'utilisateur est suspendu (levee a sa date de fin)
+        await clearExpiredSuspension(user);
         if (user.isSuspended) {
             const suspendedUntilStr = user.suspendedUntil
                 ? user.suspendedUntil.toLocaleDateString('fr-CA')
@@ -264,7 +266,8 @@ router.post('/refresh-token', authLimiter, async (req, res) => {
             });
         }
 
-        // Vérifier si l'utilisateur est suspendu
+        // Vérifier si l'utilisateur est suspendu (levee a sa date de fin)
+        await clearExpiredSuspension(user);
         if (user.isSuspended) {
             return res.status(403).json({
                 success: false,
