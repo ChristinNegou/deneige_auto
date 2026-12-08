@@ -34,6 +34,24 @@ const { openVehicleNotFoundDispute, DISPUTE_DEADLINES } = require('../controller
  * @param {number} [req.query.limit=20] - Nombre par page (max 100)
  * @returns {Object} Liste paginée de réservations
  */
+/**
+ * Ce que le client voit de sa reservation : pas la part du deneigeur, la
+ * commission, les virements ni les deneigeurs sollicites. Le telephone du
+ * deneigeur n'est plus donne une fois le travail termine ou annule.
+ */
+const INTERNAL_FIELDS = ['payout', 'tipPayout', 'dispatch', 'matchDetails', 'flags',
+    'aiPhotoAnalysis', 'qualityVerification', 'adminRefundLockedAt', 'tipPaymentIntentId'];
+const clientView = (reservation) => {
+    if (!reservation) return reservation;
+    const r = { ...reservation };
+    for (const field of INTERNAL_FIELDS) delete r[field];
+    if (['completed', 'cancelled'].includes(r.status) && r.workerId && typeof r.workerId === 'object') {
+        r.workerId = { ...r.workerId };
+        delete r.workerId.phoneNumber;
+    }
+    return r;
+};
+
 router.get('/', protect, async (req, res) => {
     try {
         const { upcoming, status, page = 1, limit = 20 } = req.query;
@@ -70,7 +88,7 @@ router.get('/', protect, async (req, res) => {
             total,
             page: pageNum,
             pages: Math.ceil(total / limitNum),
-            reservations,
+            reservations: reservations.map(clientView),
         });
     } catch (error) {
         console.error('Erreur lors de la récupération des réservations:', error);
@@ -202,7 +220,7 @@ router.get('/:id', protect, async (req, res) => {
 
         res.status(200).json({
             success: true,
-            reservation,
+            reservation: clientView(reservation),
         });
     } catch (error) {
         console.error('Erreur lors de la récupération de la réservation:', error);
@@ -380,7 +398,7 @@ router.post('/', protect, async (req, res) => {
 
         // Le vehicule doit appartenir au client (il fixe aussi le prix plancher)
         const vehicle = vehicleId
-            ? await Vehicle.findOne({ _id: vehicleId, userId: req.user.id }).lean().catch(() => null)
+            ? await Vehicle.findOne({ _id: vehicleId, userId: req.user.id, isActive: { $ne: false } }).lean().catch(() => null)
             : null;
         if (!vehicle) {
             return failCreation(res, req, 400, 'Véhicule introuvable.', 'VEHICLE_NOT_FOUND');
@@ -724,7 +742,7 @@ router.put('/:id', protect, async (req, res) => {
 
         res.status(200).json({
             success: true,
-            reservation: responseReservation,
+            reservation: clientView(responseReservation),
             message: 'Réservation mise à jour avec succès',
         });
     } catch (error) {
@@ -1386,31 +1404,37 @@ router.post('/:id/rate', protect, async (req, res) => {
             });
         }
 
-        // Sauvegarder la note sur la réservation
-        reservation.rating = rating;
-        if (review && review.trim()) {
-            reservation.review = review.trim();
+        // Une seule note : si l'app envoie deux fois (double appui), la
+        // seconde demande ne trouve plus la reservation sans note
+        const ratedAt = new Date();
+        const rated = await Reservation.findOneAndUpdate(
+            { _id: reservation._id, rating: null },
+            { $set: { rating, ratedAt, ...(review && review.trim() && { review: review.trim() }) } },
+            { new: true },
+        );
+        if (!rated) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vous avez déjà évalué ce service',
+            });
         }
-        reservation.ratedAt = new Date();
-        await reservation.save();
+        reservation.rating = rating;
+        reservation.review = rated.review;
+        reservation.ratedAt = ratedAt;
 
-        // Mettre à jour la moyenne du déneigeur
+        // Moyenne recalculee sur toutes ses notes (pas de derive d'arrondi)
         const worker = await User.findById(reservation.workerId);
         if (worker && worker.workerProfile) {
-            const currentRatingsCount = worker.workerProfile.totalRatingsCount || 0;
-            const currentAverage = worker.workerProfile.averageRating || 0;
-
-            // Calculer la nouvelle moyenne
-            const newRatingsCount = currentRatingsCount + 1;
-            const newAverage = ((currentAverage * currentRatingsCount) + rating) / newRatingsCount;
-
-            // Utiliser findByIdAndUpdate pour éviter la validation complète du modèle
+            const [stats] = await Reservation.aggregate([
+                { $match: { workerId: worker._id, rating: { $ne: null } } },
+                { $group: { _id: null, count: { $sum: 1 }, average: { $avg: '$rating' } } },
+            ]);
             await User.findByIdAndUpdate(
                 reservation.workerId,
                 {
                     $set: {
-                        'workerProfile.totalRatingsCount': newRatingsCount,
-                        'workerProfile.averageRating': Math.round(newAverage * 10) / 10,
+                        'workerProfile.totalRatingsCount': stats?.count || 0,
+                        'workerProfile.averageRating': Math.round((stats?.average || 0) * 10) / 10,
                     },
                 },
                 { runValidators: false }

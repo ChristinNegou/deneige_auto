@@ -31,6 +31,18 @@ const vehiclePhotoUpload = multer({
  * GET /api/vehicles
  * Retourne tous les véhicules actifs de l'utilisateur, triés par défaut en premier.
  */
+/** Plaque comparee sans espaces ni tirets, en majuscules. */
+const normalizePlate = (plate) => String(plate || '').toUpperCase().replace(/[\s-]/g, '');
+
+/** Le client a deja cette plaque parmi ses vehicules actifs. */
+const plateTaken = async (userId, plate, exceptId = null) => {
+    const wanted = normalizePlate(plate);
+    const mine = await Vehicle.find({ userId, isActive: true }).select('licensePlate').lean();
+    return mine.some((v) => normalizePlate(v.licensePlate) === wanted && String(v._id) !== String(exceptId));
+};
+
+const EDITABLE_FIELDS = ['make', 'model', 'year', 'color', 'licensePlate', 'type', 'photoUrl', 'isDefault'];
+
 router.get('/', protect, async (req, res) => {
     try {
         const vehicles = await Vehicle.find({
@@ -97,12 +109,13 @@ router.post('/', protect, async (req, res) => {
     try {
         const { make, model, year, color, licensePlate, type, photoUrl, isDefault } = req.body;
 
-        // Vérifier si la plaque existe déjà
-        const existingVehicle = await Vehicle.findOne({ licensePlate });
-        if (existingVehicle) {
+        // Plaque deja parmi SES vehicules actifs (un vehicule supprime ou
+        // celui d'un autre compte ne bloque pas)
+        if (await plateTaken(req.user.id, licensePlate)) {
             return res.status(409).json({
                 success: false,
-                message: 'Cette plaque d\'immatriculation existe déjà',
+                code: 'PLATE_ALREADY_ADDED',
+                message: 'Ce véhicule est déjà dans votre liste.',
             });
         }
 
@@ -140,18 +153,30 @@ router.post('/', protect, async (req, res) => {
  */
 router.put('/:id', protect, async (req, res) => {
     try {
-        const vehicle = await Vehicle.findOneAndUpdate(
-            { _id: req.params.id, userId: req.user.id },
-            req.body,
-            { new: true, runValidators: true }
-        );
-
+        // Seuls les champs du vehicule : ni le proprietaire ni la suppression
+        const vehicle = await Vehicle.findOne({ _id: req.params.id, userId: req.user.id, isActive: true });
         if (!vehicle) {
             return res.status(404).json({
                 success: false,
                 message: 'Véhicule non trouvé',
             });
         }
+
+        const { licensePlate } = req.body;
+        if (licensePlate !== undefined && normalizePlate(licensePlate) !== normalizePlate(vehicle.licensePlate)
+            && await plateTaken(req.user.id, licensePlate, vehicle._id)) {
+            return res.status(409).json({
+                success: false,
+                code: 'PLATE_ALREADY_ADDED',
+                message: 'Ce véhicule est déjà dans votre liste.',
+            });
+        }
+
+        for (const field of EDITABLE_FIELDS) {
+            if (req.body[field] !== undefined) vehicle[field] = req.body[field];
+        }
+        // Le hook du modele retire "par defaut" aux autres vehicules
+        await vehicle.save();
 
         res.status(200).json({
             success: true,
