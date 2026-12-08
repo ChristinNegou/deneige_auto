@@ -12,7 +12,7 @@ const { notifyNearbyWorkers, formatTime } = require('../services/dispatchService
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
-const ParkingSpot = require('../models/ParkingSpot');
+const { parseParkingLocation } = require('../utils/parkingLocation');
 const { minimumTotal, priceBreakdown, provinceFromAddress, workerShareOf } = require('../services/pricingService');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { recordPaidTip, payoutCancellationCompensation } = require('../services/payoutService');
@@ -364,32 +364,15 @@ router.post('/', protect, async (req, res) => {
             paymentIntentId,
         });
 
-        // ✅ Gérer les différents cas de place de parking
-        let finalParkingSpotId = null;
-        let finalParkingSpotNumber = null;
-        let finalCustomLocation = null;
-
-        if (parkingSpotId && parkingSpotId.startsWith('manual-')) {
-            // Place manuelle avec numéro
-            finalParkingSpotNumber = parkingSpotId.replace('manual-', '');
-            console.log('✅ Place manuelle:', finalParkingSpotNumber);
-        } else if (parkingSpotId && parkingSpotId.startsWith('custom-')) {
-            // Emplacement personnalisé
-            finalCustomLocation = parkingSpotId.replace('custom-', '');
-            console.log('✅ Emplacement personnalisé:', finalCustomLocation);
-        } else if (parkingSpotId) {
-            // ID de place valide
-            finalParkingSpotId = parkingSpotId;
-            console.log('✅ Place de parking ID:', finalParkingSpotId);
-        } else if (parkingSpotNumber) {
-            // Numéro fourni directement
-            finalParkingSpotNumber = parkingSpotNumber;
-            console.log('✅ Numéro de place fourni:', parkingSpotNumber);
-        } else if (customLocation) {
-            // Emplacement fourni directement
-            finalCustomLocation = customLocation;
-            console.log('✅ Emplacement fourni:', customLocation);
+        // Emplacement : numero de place ou description (pas de catalogue)
+        const place = parseParkingLocation({ parkingSpotId, parkingSpotNumber, customLocation })
+            || parseParkingLocation({ parkingSpotNumber: '' });
+        if (place.error) {
+            return failCreation(res, req, 400, place.error.message, place.error.code);
         }
+        const finalParkingSpotId = null;
+        const finalParkingSpotNumber = place.parkingSpotNumber;
+        const finalCustomLocation = place.customLocation;
 
         // Vérifier que les coordonnées GPS sont fournies (OBLIGATOIRE)
         if (!latitude || !longitude) {
@@ -425,12 +408,8 @@ router.post('/', protect, async (req, res) => {
         }
 
         // Le prix vient de l'application : on refuse un montant sous le plancher
-        const parkingSpotDoc = finalParkingSpotId
-            ? await ParkingSpot.findById(finalParkingSpotId).lean().catch(() => null)
-            : null;
         const floor = minimumTotal({
             vehicleType: vehicle.type,
-            parkingLevel: parkingSpotDoc?.level,
             snowDepthCm,
             serviceOptions,
         });
@@ -639,23 +618,12 @@ router.put('/:id', protect, async (req, res) => {
         // Place de parking : memes formats qu'a la creation
         let parkingUpdate = null;
         if (parkingSpotId) {
-            if (parkingSpotId === 'manual' || parkingSpotId.startsWith('manual-')) {
-                parkingUpdate = {
-                    parkingSpot: null,
-                    parkingSpotNumber: parkingSpotId === 'manual' ? parkingSpotNumber : parkingSpotId.replace('manual-', ''),
-                    customLocation: null,
-                };
-                next.parkingSpotDoc = null;
-            } else if (parkingSpotId.startsWith('custom-')) {
-                parkingUpdate = { parkingSpot: null, parkingSpotNumber: null, customLocation: parkingSpotId.replace('custom-', '') };
-                next.parkingSpotDoc = null;
-            } else if (parkingSpotId.length === 24) {
-                next.parkingSpotDoc = await ParkingSpot.findById(parkingSpotId).lean().catch(() => null);
-                if (!next.parkingSpotDoc) {
-                    return res.status(400).json({ success: false, code: 'PARKING_NOT_FOUND', message: 'Place introuvable.' });
-                }
-                parkingUpdate = { parkingSpot: parkingSpotId, parkingSpotNumber: null, customLocation: null };
+            const place = parseParkingLocation({ parkingSpotId, parkingSpotNumber });
+            if (place.error) {
+                return res.status(400).json({ success: false, code: place.error.code, message: place.error.message });
             }
+            parkingUpdate = { parkingSpot: null, ...place };
+            next.parkingSpotDoc = null;
         }
 
         // Le prix paye ne change pas : on refuse ce qui le modifierait

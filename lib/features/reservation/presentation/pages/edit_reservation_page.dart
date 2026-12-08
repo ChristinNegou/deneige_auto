@@ -37,9 +37,12 @@ class _EditReservationViewState extends State<EditReservationView> {
   final TextEditingController _addressController = TextEditingController();
   final FocusNode _addressFocus = FocusNode();
   bool _addressInitialized = false;
+  final TextEditingController _spotController = TextEditingController();
+  bool _spotInitialized = false;
 
   @override
   void dispose() {
+    _spotController.dispose();
     _addressController.dispose();
     _addressFocus.dispose();
     super.dispose();
@@ -77,6 +80,15 @@ class _EditReservationViewState extends State<EditReservationView> {
             state.locationAddress != null) {
           _addressInitialized = true;
           _addressController.text = state.locationAddress!;
+        }
+
+        // Emplacement actuel affiche une seule fois, au chargement
+        if (!_spotInitialized &&
+            !state.isLoadingData &&
+            state.selectedParkingSpot != null) {
+          _spotInitialized = true;
+          final spot = state.selectedParkingSpot!.spotNumber;
+          _spotController.text = spot == 'N/A' ? '' : spot;
         }
       },
       builder: (context, state) {
@@ -233,26 +245,40 @@ class _EditReservationViewState extends State<EditReservationView> {
     );
   }
 
+  /// Emplacement : le numero de place, ou la description si la reservation
+  /// a ete faite avec une description (meme format qu'a la creation).
   Widget _buildParkingSpotSection(
       BuildContext context, EditReservationState state) {
     final l10n = AppLocalizations.of(context)!;
+    final isDescription =
+        state.originalReservation?.parkingSpot.id.startsWith('custom-') ??
+            false;
     return _buildSection(
       l10n.reservation_location,
-      DropdownButtonFormField<String>(
-        initialValue: _getValidParkingSpotValue(state),
+      TextField(
+        controller: _spotController,
+        maxLength: isDescription ? 200 : 20,
+        maxLines: isDescription ? 2 : 1,
+        textCapitalization: isDescription
+            ? TextCapitalization.sentences
+            : TextCapitalization.characters,
         decoration: InputDecoration(
-          labelText: l10n.reservation_selectSpot,
+          labelText: isDescription
+              ? l10n.step1_describeLocation
+              : l10n.step1_haveSpotNumber,
           prefixIcon: const Icon(Icons.local_parking_rounded),
         ),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        items: _buildParkingSpotItems(state),
         onChanged: (value) {
-          if (value != null) {
-            final spot = _getAllParkingSpots(state).firstWhere(
-              (s) => s.id == value,
-            );
-            context.read<EditReservationBloc>().add(UpdateParkingSpot(spot));
-          }
+          final text = value.trim();
+          final now = DateTime.now();
+          context.read<EditReservationBloc>().add(UpdateParkingSpot(
+                ParkingSpot(
+                  id: '${isDescription ? 'custom' : 'manual'}-$text',
+                  spotNumber: text,
+                  createdAt: now,
+                  updatedAt: now,
+                ),
+              ));
         },
       ),
     );
@@ -565,45 +591,5 @@ class _EditReservationViewState extends State<EditReservationView> {
     final exists = allVehicles.any((v) => v.id == state.selectedVehicle!.id);
 
     return exists ? state.selectedVehicle!.id : null;
-  }
-
-  /// Obtient toutes les places de parking (disponibles + sélectionnée actuelle)
-  List<ParkingSpot> _getAllParkingSpots(EditReservationState state) {
-    final allSpots = <ParkingSpot>[];
-
-    // Ajouter toutes les places disponibles
-    allSpots.addAll(state.availableParkingSpots);
-
-    // Ajouter la place sélectionnée si elle n'est pas déjà dans la liste
-    if (state.selectedParkingSpot != null) {
-      final isAlreadyInList =
-          allSpots.any((s) => s.id == state.selectedParkingSpot!.id);
-      if (!isAlreadyInList) {
-        allSpots.add(state.selectedParkingSpot!);
-      }
-    }
-
-    return allSpots;
-  }
-
-  /// Construit les items du dropdown places de parking
-  List<DropdownMenuItem<String>> _buildParkingSpotItems(
-      EditReservationState state) {
-    return _getAllParkingSpots(state).map((spot) {
-      return DropdownMenuItem(
-        value: spot.id,
-        child: Text(spot.displayName),
-      );
-    }).toList();
-  }
-
-  /// Obtient une valeur valide pour le dropdown places de parking
-  String? _getValidParkingSpotValue(EditReservationState state) {
-    if (state.selectedParkingSpot == null) return null;
-
-    final allSpots = _getAllParkingSpots(state);
-    final exists = allSpots.any((s) => s.id == state.selectedParkingSpot!.id);
-
-    return exists ? state.selectedParkingSpot!.id : null;
   }
 }

@@ -133,6 +133,7 @@ class EditReservationState extends Equatable {
   bool get canSubmit =>
       selectedVehicle != null &&
       selectedParkingSpot != null &&
+      selectedParkingSpot!.spotNumber.trim().isNotEmpty &&
       departureTime != null &&
       calculatedPrice != null &&
       !addressPending &&
@@ -267,17 +268,11 @@ class EditReservationBloc
       originalReservation: event.reservation,
     ));
 
-    // Charger les véhicules et places de parking disponibles
+    // Vehicules ; l'emplacement est un numero ou une description tapes
     final vehiclesResult = await getVehicles();
-    final parkingSpotsResult = await getParkingSpots(availableOnly: false);
 
     final vehicles = vehiclesResult.fold(
       (failure) => <Vehicle>[],
-      (list) => list,
-    );
-
-    final parkingSpots = parkingSpotsResult.fold(
-      (failure) => <ParkingSpot>[],
       (list) => list,
     );
 
@@ -285,7 +280,6 @@ class EditReservationBloc
     emit(state.copyWith(
       isLoadingData: false,
       availableVehicles: vehicles,
-      availableParkingSpots: parkingSpots,
       selectedVehicle: event.reservation.vehicle,
       selectedParkingSpot: event.reservation.parkingSpot,
       departureTime: event.reservation.departureTime,

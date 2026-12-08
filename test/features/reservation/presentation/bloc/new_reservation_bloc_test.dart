@@ -69,10 +69,10 @@ void main() {
         act: (bloc) => bloc.add(LoadInitialData()),
         expect: () => [
           const NewReservationState(isLoadingData: true),
+          // Plus de catalogue de places : numero ou description tapes
           NewReservationState(
             isLoadingData: false,
             availableVehicles: tVehicles,
-            availableParkingSpots: tParkingSpots,
           ),
         ],
       );
@@ -92,7 +92,6 @@ void main() {
           const NewReservationState(
             isLoadingData: false,
             availableVehicles: [],
-            availableParkingSpots: [],
           ),
         ],
       );

@@ -128,7 +128,10 @@ class _Step1VehicleParkingScreenState extends State<Step1VehicleParkingScreen> {
                   padding: const EdgeInsets.only(top: 12),
                   child: TextField(
                     controller: _parkingSpotController,
+                    // Meme limite que le serveur
+                    maxLength: 20,
                     decoration: InputDecoration(
+                      counterText: '',
                       hintText:
                           AppLocalizations.of(context)!.step1_spotNumberHint,
                       hintStyle: TextStyle(color: AppTheme.textTertiary),
@@ -179,7 +182,10 @@ class _Step1VehicleParkingScreenState extends State<Step1VehicleParkingScreen> {
                     children: [
                       TextField(
                         controller: _customLocationController,
+                        // Meme limite que le serveur
+                        maxLength: 200,
                         decoration: InputDecoration(
+                          counterText: '',
                           hintText: AppLocalizations.of(context)!
                               .step1_freeLocationHint,
                           hintStyle: TextStyle(color: AppTheme.textTertiary),

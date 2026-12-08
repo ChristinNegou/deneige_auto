@@ -4,6 +4,8 @@
  */
 
 const mongoose = require('mongoose');
+// Modele de la reference parkingSpot (anciennes reservations, populate)
+require('./ParkingSpot');
 
 // --- Schéma principal ---
 
@@ -695,22 +697,6 @@ reservationSchema.pre('save', function(next) {
 
 // --- Méthodes statiques ---
 
-/**
- * Récupère les réservations à venir d'un utilisateur (non terminées, non annulées).
- * @param {ObjectId} userId - Identifiant de l'utilisateur
- * @returns {Query} Réservations triées par date de départ croissante
- */
-reservationSchema.statics.getUpcoming = function(userId) {
-    return this.find({
-        userId,
-        status: { $in: ['pending', 'assigned', 'inProgress'] },
-        departureTime: { $gte: new Date() },
-    })
-        .populate('vehicleId')
-        .populate('parkingSpotId')
-        .populate('workerId', 'firstName lastName phoneNumber')
-        .sort({ departureTime: 1 });
-};
 
 // Validation: au moins un emplacement doit être défini
 reservationSchema.pre('save', function(next) {

@@ -222,18 +222,14 @@ class NewReservationBloc
     emit(state.copyWith(isLoadingData: true));
 
     try {
+      // Emplacement : numero ou description tapes par le client
       final vehiclesResult = await getVehicles();
-      final parkingSpotsResult = await getParkingSpots(availableOnly: true);
 
       emit(state.copyWith(
         isLoadingData: false,
         availableVehicles: vehiclesResult.fold(
           (failure) => [],
           (vehicles) => vehicles,
-        ),
-        availableParkingSpots: parkingSpotsResult.fold(
-          (failure) => [],
-          (spots) => spots,
         ),
       ));
     } catch (e) {
