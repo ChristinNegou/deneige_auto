@@ -115,12 +115,16 @@ router.patch('/availability', protect, authorize('snowWorker'), verificationRequ
  */
 router.put('/location', protect, authorize('snowWorker'), locationLimiter, async (req, res) => {
     try {
-        const { latitude, longitude } = req.body;
+        const latitude = Number(req.body.latitude);
+        const longitude = Number(req.body.longitude);
 
-        if (!latitude || !longitude) {
+        // 0 est une coordonnee valide ; du texte ou des valeurs hors limites non
+        if (req.body.latitude == null || req.body.longitude == null
+            || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+            || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
             return res.status(400).json({
                 success: false,
-                message: 'Latitude et longitude sont requises',
+                message: 'Latitude et longitude valides sont requises',
             });
         }
 
@@ -419,9 +423,10 @@ router.get('/history', protect, authorize('snowWorker'), async (req, res) => {
             { $limit: parseInt(limit) },
             { $project: { _endedAt: 0 } },
         ]);
+        // Travail fini : plus besoin du telephone du client ni de la plaque
         const reservations = await Reservation.populate(pageItems, [
-            { path: 'userId', select: 'firstName lastName phoneNumber' },
-            { path: 'vehicle', select: 'make model color licensePlate photoUrl' },
+            { path: 'userId', select: 'firstName lastName' },
+            { path: 'vehicle', select: 'make model color photoUrl' },
         ]);
 
         res.json({
@@ -447,10 +452,43 @@ router.get('/history', protect, authorize('snowWorker'), async (req, res) => {
 const STATS_TIMEZONE = 'America/Toronto';
 
 /**
- * Part du deneigeur pour un travail termine : le prix moins la commission,
- * comme au moment du versement. Les pourboires sont comptes a part.
+ * Ce que le deneigeur garde pour une reservation : sa part d'un travail
+ * termine, ou sa compensation d'une annulation facturee (part x % des frais),
+ * moins ce qui a ete repris apres un litige. Pourboires comptes a part.
  */
-const workerPayExpr = workerShareExpr;
+const workerPayExpr = {
+    $max: [0, {
+        $round: [{
+            $subtract: [
+                {
+                    $cond: [
+                        { $eq: ['$status', 'completed'] },
+                        workerShareExpr,
+                        {
+                            $multiply: [
+                                workerShareExpr,
+                                { $divide: [{ $ifNull: ['$cancellationFee.percentage', 0] }, 100] },
+                            ],
+                        },
+                    ],
+                },
+                { $ifNull: ['$payout.reversedAmount', 0] },
+            ],
+        }, 2],
+    }],
+};
+
+/** Reservations qui rapportent : terminees, ou annulees avec frais retenus. */
+const earningMatch = (workerId, since) => ({
+    workerId,
+    $or: [
+        { status: 'completed', ...(since && { completedAt: { $gte: since } }) },
+        { status: 'cancelled', 'cancellationFee.charged': true, ...(since && { cancelledAt: { $gte: since } }) },
+    ],
+});
+
+/** Date du gain : fin du travail, ou annulation. */
+const earnedAtExpr = { $ifNull: ['$completedAt', '$cancelledAt'] };
 
 /** Debut du jour (heure du Quebec) il y a `daysAgo` jours, en Date UTC. */
 const startOfLocalDay = (daysAgo = 0) => {
@@ -463,14 +501,12 @@ const startOfLocalDay = (daysAgo = 0) => {
 
 /** Travaux termines, part du deneigeur et pourboires depuis `since`. */
 const completedTotals = async (workerId, since) => {
-    const match = { workerId, status: 'completed' };
-    if (since) match.completedAt = { $gte: since };
     const [row] = await Reservation.aggregate([
-        { $match: match },
+        { $match: earningMatch(workerId, since) },
         {
             $group: {
                 _id: null,
-                completed: { $sum: 1 },
+                completed: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } },
                 earnings: { $sum: workerPayExpr },
                 tips: { $sum: { $ifNull: ['$tipAmount', 0] } },
             },
@@ -546,14 +582,15 @@ router.get('/earnings', protect, authorize('snowWorker'), async (req, res) => {
         }[period] ?? 6;
         const startDate = startOfLocalDay(daysBack);
 
-        const match = { workerId: req.user._id, completedAt: { $gte: startDate }, status: 'completed' };
+        const match = earningMatch(req.user._id, startDate);
+        const jobCount = { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } };
         const [dailyEarnings, totalSummary] = await Promise.all([
             Reservation.aggregate([
                 { $match: match },
                 {
                     $group: {
-                        _id: { $dateToString: { format: '%Y-%m-%d', date: '$completedAt', timezone: STATS_TIMEZONE } },
-                        jobsCount: { $sum: 1 },
+                        _id: { $dateToString: { format: '%Y-%m-%d', date: earnedAtExpr, timezone: STATS_TIMEZONE } },
+                        jobsCount: jobCount,
                         earnings: { $sum: workerPayExpr },
                         tips: { $sum: { $ifNull: ['$tipAmount', 0] } },
                     },
@@ -565,14 +602,21 @@ router.get('/earnings', protect, authorize('snowWorker'), async (req, res) => {
                 {
                     $group: {
                         _id: null,
-                        totalJobs: { $sum: 1 },
+                        totalJobs: jobCount,
                         totalEarnings: { $sum: workerPayExpr },
+                        jobEarnings: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, workerPayExpr, 0] } },
                         totalTips: { $sum: { $ifNull: ['$tipAmount', 0] } },
-                        avgJobPrice: { $avg: workerPayExpr },
                     },
                 },
             ]),
         ]);
+        // Moyenne par travail termine (les compensations ne sont pas des travaux)
+        if (totalSummary[0]) {
+            const s = totalSummary[0];
+            s.totalEarnings = Math.round(s.totalEarnings * 100) / 100;
+            s.avgJobPrice = s.totalJobs > 0 ? Math.round((s.jobEarnings / s.totalJobs) * 100) / 100 : 0;
+            delete s.jobEarnings;
+        }
 
         res.json({
             success: true,
@@ -1272,10 +1316,12 @@ router.get('/verification/status', protect, authorize('snowWorker'), async (req,
         // Check if can resubmit
         const resubmitInfo = await identityVerificationService.canResubmit(req.user.id);
 
+        const expired = identityVerificationService.isVerificationExpired(verification);
         res.json({
             success: true,
             data: {
-                status: verification.status || 'not_submitted',
+                // Expiree : l'app propose de renvoyer les documents
+                status: expired ? 'expired' : (verification.status || 'not_submitted'),
                 submittedAt: verification.submittedAt || null,
                 verifiedAt: verification.verifiedAt || null,
                 expiresAt: verification.expiresAt || null,
@@ -1329,7 +1375,8 @@ router.post(
                 });
             }
 
-            if (verification?.status === 'approved') {
+            const renewal = identityVerificationService.isVerificationExpired(verification);
+            if (verification?.status === 'approved' && !renewal) {
                 return res.status(400).json({
                     success: false,
                     message: 'Votre identité est déjà vérifiée',
@@ -1402,7 +1449,8 @@ router.post(
             }
 
             // Update user with documents
-            const attemptsCount = (verification?.attemptsCount || 0) + 1;
+            // Renouvellement apres expiration : les tentatives repartent a zero
+            const attemptsCount = renewal ? 1 : (verification?.attemptsCount || 0) + 1;
             await User.findByIdAndUpdate(req.user.id, {
                 $set: {
                     'workerProfile.identityVerification.documents': documents,

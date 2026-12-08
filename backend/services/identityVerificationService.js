@@ -402,6 +402,13 @@ async function processAdminDecision(userId, adminId, decision, reason, notes) {
  * @param {ObjectId} userId - Identifiant du déneigeur
  * @returns {Promise<Object>} { canResubmit, reason, attemptsRemaining }
  */
+/** Verification approuvee dont la date d'expiration est passee. */
+function isVerificationExpired(verification) {
+  return verification?.status === 'approved'
+    && Boolean(verification.expiresAt)
+    && new Date(verification.expiresAt) < new Date();
+}
+
 async function canResubmit(userId) {
   const user = await User.findById(userId);
   if (!user || user.role !== 'snowWorker') {
@@ -413,6 +420,10 @@ async function canResubmit(userId) {
   const attemptsCount = verification?.attemptsCount || 0;
 
   if (verification?.status === 'approved') {
+    // Expiree : renouvellement, avec toutes les tentatives
+    if (isVerificationExpired(verification)) {
+      return { canResubmit: true, attemptsRemaining: maxAttempts };
+    }
     return { canResubmit: false, reason: 'Déjà vérifié' };
   }
 
@@ -476,6 +487,7 @@ module.exports = {
   analyzeIdentityDocuments,
   processAdminDecision,
   canResubmit,
+  isVerificationExpired,
   getVerificationStats,
   sendVerificationNotification,
 };
