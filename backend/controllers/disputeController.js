@@ -37,6 +37,8 @@ const DEADLINES = {
     appeal: 72,        // 72h pour faire appel
 };
 
+exports.DISPUTE_DEADLINES = DEADLINES;
+
 /** Un litige general s'ouvre jusqu'a 24 h apres la fin (ou l'annulation), comme le signalement d'absence. */
 const DISPUTE_WINDOW_HOURS = 24;
 
@@ -372,6 +374,7 @@ const generateClaimantNotification = (decision, refundAmount, disputeType, { ref
         wrong_location: 'mauvais emplacement',
         overcharge: 'surfacturation',
         unprofessional: 'comportement inapproprié',
+        vehicle_not_found: 'véhicule introuvable',
         other: 'votre réclamation',
     };
 
@@ -1016,6 +1019,115 @@ exports.getMyDisputes = async (req, res) => {
     }
 };
 
+/**
+ * Ce qu'une partie voit d'un litige : ni les coordonnees de l'autre partie,
+ * ni la part du deneigeur, la commission ou les details du paiement, ni les
+ * notes internes de l'admin. Le prix paye n'est montre qu'au client.
+ */
+const partyView = (dispute, userId) => {
+    const d = dispute.toObject();
+    const person = (u) => (u && u._id ? { _id: u._id, firstName: u.firstName, lastName: u.lastName } : u);
+    d.claimant = { ...d.claimant, user: person(d.claimant?.user) };
+    d.respondent = { ...d.respondent, user: person(d.respondent?.user) };
+
+    const r = d.reservation;
+    if (r && r._id) {
+        const isClient = String(r.userId) === String(userId);
+        d.reservation = {
+            _id: r._id,
+            status: r.status,
+            departureTime: r.departureTime,
+            deadlineTime: r.deadlineTime,
+            completedAt: r.completedAt,
+            cancelledAt: r.cancelledAt,
+            customLocation: r.customLocation,
+            location: r.location?.address ? { address: r.location.address } : undefined,
+            serviceOptions: r.serviceOptions,
+            photos: r.photos,
+            ...(isClient && { totalPrice: r.totalPrice }),
+        };
+    }
+
+    delete d.adminNotes;
+    delete d.aiAnalysis;
+    for (const h of d.history || []) {
+        if (h.performedBy && h.performedBy._id) h.performedBy = { _id: h.performedBy._id, firstName: h.performedBy.firstName };
+    }
+    if (d.resolution?.resolvedBy?._id) d.resolution.resolvedBy = undefined;
+    return d;
+};
+
+/**
+ * Le deneigeur en route ne trouve pas le vehicule (ou ne joint pas le client)
+ * et annule : un litige est ouvert d'office pour que l'admin verifie, et le
+ * client peut le contester (frais d'annulation rendus s'il a raison).
+ */
+exports.openVehicleNotFoundDispute = async (reservation, { workerId, description, cancellationFee }) => {
+    const now = new Date();
+    const dispute = await Dispute.create({
+        type: 'vehicle_not_found',
+        reservation: reservation._id,
+        claimant: { user: workerId, role: 'worker' },
+        respondent: { user: reservation.userId?._id || reservation.userId, role: 'client' },
+        description: description || 'Véhicule introuvable sur place et client injoignable.',
+        priority: 'medium',
+        status: 'pending_response',
+        claimedAmount: cancellationFee || 0,
+        evidence: {
+            timestamps: {
+                reservationCreated: reservation.createdAt,
+                workerAssigned: reservation.assignedAt,
+                workerEnRoute: reservation.workerEnRouteAt,
+                disputeOpened: now,
+            },
+        },
+        deadlines: {
+            responseDeadline: new Date(now.getTime() + DEADLINES.response * 60 * 60 * 1000),
+            resolutionDeadline: new Date(now.getTime() + DEADLINES.resolution * 60 * 60 * 1000),
+        },
+    });
+    dispute.addHistory('created', 'Ouvert automatiquement : véhicule introuvable (annulation du déneigeur)', workerId);
+    await dispute.save();
+
+    await Reservation.findByIdAndUpdate(reservation._id, {
+        'dispute.hasDispute': true,
+        'dispute.disputeId': dispute._id,
+        'dispute.disputeType': 'vehicle_not_found',
+        'dispute.disputeStatus': 'open',
+        'dispute.disputeOpenedAt': now,
+    });
+    return dispute;
+};
+
+/**
+ * Litiges dont le delai de reponse est passe sans reponse : les admins sont
+ * prevenus une fois, pour trancher avec les elements du dossier.
+ */
+exports.alertOverdueResponses = async () => {
+    const overdue = await Dispute.find({
+        status: { $in: ['open', 'pending_response'] },
+        'deadlines.responseDeadline': { $lt: new Date() },
+        'response.submittedAt': { $exists: false },
+        responseOverdueAlertedAt: null,
+    }).limit(50);
+
+    for (const dispute of overdue) {
+        // Une seule alerte, meme si deux taches tournent en meme temps
+        const claimed = await Dispute.updateOne(
+            { _id: dispute._id, responseOverdueAlertedAt: null },
+            { $set: { responseOverdueAlertedAt: new Date(), status: 'under_review' } },
+        );
+        if (!claimed.modifiedCount) continue;
+        await notifyAllAdmins(
+            'Litige à trancher : pas de réponse',
+            `Le litige #${dispute._id} n'a pas reçu de réponse dans les ${DEADLINES.response} h. Tranchez avec les éléments du dossier.`,
+            'systemNotification',
+            { disputeId: dispute._id.toString() }
+        );
+    }
+    return overdue.length;
+};
+
 // @desc    Obtenir les détails d'un litige
 // @route   GET /api/disputes/:id
 // @access  Private
@@ -1049,15 +1161,9 @@ exports.getDisputeDetails = async (req, res) => {
             });
         }
 
-        // Notes et analyse IA : outils internes de l'admin, pas pour les parties
-        if (!isAdmin) {
-            dispute.adminNotes = undefined;
-            dispute.aiAnalysis = undefined;
-        }
-
         res.json({
             success: true,
-            dispute,
+            dispute: isAdmin ? dispute : partyView(dispute, req.user.id),
         });
     } catch (error) {
         console.error('Error getting dispute details:', error);
@@ -1107,6 +1213,15 @@ exports.respondToDispute = async (req, res) => {
             });
         }
 
+        // Le delai annonce (48 h) est tenu : apres, l'admin tranche sans reponse
+        if (dispute.deadlines?.responseDeadline && new Date() > dispute.deadlines.responseDeadline) {
+            return res.status(400).json({
+                success: false,
+                code: 'RESPONSE_DEADLINE_PASSED',
+                message: `Le délai de ${DEADLINES.response} h pour répondre est passé. Notre équipe va trancher avec les éléments du dossier.`,
+            });
+        }
+
         // Vérifier si pas déjà répondu
         if (dispute.response?.submittedAt) {
             return res.status(400).json({
@@ -1141,7 +1256,8 @@ exports.respondToDispute = async (req, res) => {
             wrong_location: 'erreur d\'emplacement',
             overcharge: 'surfacturation',
             unprofessional: 'comportement inapproprié',
-            other: 'votre réclamation',
+            vehicle_not_found: 'véhicule introuvable',
+        other: 'votre réclamation',
         };
         const typeLabelResponse = disputeTypeLabelsResponse[dispute.type] || dispute.type;
 
@@ -1535,8 +1651,12 @@ exports.resolveDispute = async (req, res) => {
                 refundAmount,
                 `Litige résolu: ${decision}`,
                 {
-                    // La part du deneigeur n'est reprise que s'il perd
-                    chargeWorker: dispute.respondent?.role === 'worker' && !RESPONDENT_WINS.includes(decision),
+                    // La part du deneigeur n'est reprise que s'il perd : defendeur
+                    // condamne, ou plaignant d'un "vehicule introuvable" (frais
+                    // rendus au client) qui n'obtient pas gain de cause
+                    chargeWorker: dispute.respondent?.role === 'worker'
+                        ? !RESPONDENT_WINS.includes(decision)
+                        : dispute.type === 'vehicle_not_found' && !CLAIMANT_WINS.includes(decision),
                     idempotencyKey: `dispute_refund_${dispute._id}_${isAppeal ? 'appeal' : 'initial'}`,
                 }
             );
@@ -1593,6 +1713,20 @@ exports.resolveDispute = async (req, res) => {
         // --- Notifications ---
         const claimantNotification = generateClaimantNotification(decision, refundAmount, dispute.type, { refundFailed });
         const respondentNotification = generateRespondentNotification(decision, workerPenalty, dispute.type, dispute.claimant.role);
+        // Vehicule introuvable : dire clairement ce qui arrive aux frais
+        if (dispute.type === 'vehicle_not_found') {
+            if (RESPONDENT_WINS.includes(decision) || refundAmount > 0) {
+                claimantNotification.message = refundAmount > 0
+                    ? `Après examen, le véhicule était bien accessible : les frais d’annulation (${refundAmount.toFixed(2)} $) sont rendus au client et votre compensation est reprise. Vous pouvez faire appel dans les ${DEADLINES.appeal} h.`
+                    : `Après examen, le véhicule était bien accessible. Vous pouvez faire appel dans les ${DEADLINES.appeal} h.`;
+                respondentNotification.message = refundAmount > 0 && !refundFailed
+                    ? `Votre contestation est acceptée : les frais d’annulation de ${refundAmount.toFixed(2)} $ vous sont remboursés.`
+                    : `Votre contestation est acceptée.${refundAmount > 0 ? ' Le remboursement des frais est en cours.' : ''}`;
+            } else {
+                claimantNotification.message = 'Après examen, votre annulation pour véhicule introuvable est confirmée : vous gardez votre compensation.';
+                respondentNotification.message = `Après examen, le véhicule n’a pas pu être trouvé à l’adresse indiquée : les frais d’annulation sont maintenus. Vous pouvez faire appel dans les ${DEADLINES.appeal} h.`;
+            }
+        }
         if (isAppeal) {
             const verdict = appealUpheld
                 ? ' Suite à l\'appel, la décision précédente a été révisée.'

@@ -20,6 +20,7 @@ const { initializeFirebase } = require('./services/firebaseService');
 const { runFullCleanup, getDatabaseStats } = require('./services/databaseCleanupService');
 const { processExpiredJobs } = require('./services/expiredJobsService');
 const { refundOrphanPayments } = require('./services/orphanPaymentService');
+const { alertOverdueResponses } = require('./controllers/disputeController');
 const { generalLimiter } = require('./middleware/rateLimiter');
 
 // --- Initialisation ---
@@ -553,6 +554,17 @@ console.log('📅 Tâche cron de vérification des jobs expirés programmée (to
 
 // Paiements debites sans reservation (app fermee ou reseau coupe juste apres
 // le paiement) : rembourses toutes les 10 minutes
+// Litiges sans reponse dans le delai : les admins sont prevenus pour trancher
+cron.schedule('*/30 * * * *', async () => {
+    try {
+        await alertOverdueResponses();
+    } catch (error) {
+        console.error('❌ Erreur lors de la vérification des délais de litige:', error.message);
+    }
+}, {
+    timezone: 'America/Montreal'
+});
+
 cron.schedule('*/10 * * * *', async () => {
     try {
         const { refunded, errors } = await refundOrphanPayments();

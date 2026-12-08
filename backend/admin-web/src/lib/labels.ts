@@ -70,6 +70,7 @@ export const disputeType: Record<string, string> = {
   overcharge: 'Surfacturation',
   unprofessional: 'Comportement',
   payment_issue: 'Paiement',
+  vehicle_not_found: 'Véhicule introuvable',
   other: 'Autre',
 };
 

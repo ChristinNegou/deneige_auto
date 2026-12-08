@@ -2603,7 +2603,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wfaq_a10 =>
-      'Use the built-in messaging to contact the client. If the vehicle is not found after 15 minutes and the client doesn\'t respond, you can report the issue and cancel the job without penalty.';
+      'Use the built-in messaging to contact the client. If the vehicle still can\'t be found and the client doesn\'t answer, cancel with the reason “Vehicle not found” (available 15 minutes after you left): no penalty, you receive your compensation and a dispute is opened for review. The client can contest it.';
 
   @override
   String get wfaq_q11 => 'How do I report a problem with a job?';
@@ -3755,6 +3755,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'My snow removal equipment has failed';
 
   @override
+  String get worker_cancelReasonVehicleNotFound => 'Vehicle not found';
+
+  @override
+  String get worker_cancelReasonVehicleNotFoundDesc =>
+      'I\'m on site, the vehicle isn\'t there and the client doesn\'t answer';
+
+  @override
+  String get worker_cancelVehicleNotFoundInfo =>
+      'No penalty: the client pays the cancellation fee and you receive your compensation. Available 15 minutes after you left. A dispute is opened for review and the client can contest it.';
+
+  @override
   String get worker_cancelReasonFamilyEmergency => 'Family emergency';
 
   @override
@@ -4804,7 +4815,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workerFaq_a10 =>
-      'Use the built-in messaging to contact the client. If the vehicle is not found after 15 minutes and the client doesn\'t respond, you can report the issue and cancel the job without penalty.';
+      'Use the built-in messaging to contact the client. If the vehicle still can\'t be found and the client doesn\'t answer, cancel with the reason “Vehicle not found” (available 15 minutes after you left): no penalty, you receive your compensation and a dispute is opened for review. The client can contest it.';
 
   @override
   String get workerFaq_q11 => 'How do I report a problem with a job?';

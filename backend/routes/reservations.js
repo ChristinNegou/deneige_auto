@@ -19,8 +19,9 @@ const { recordPaidTip, payoutCancellationCompensation } = require('../services/p
 const { CANCELLATION_POLICY, RELIABILITY } = require('../config/constants');
 const { recordIncident, cancellationKind } = require('../services/workerReliabilityService');
 const { safeNotify } = require('../utils/errorHandler');
-const { alertRefundFailed } = require('../services/adminAlertService');
+const { alertRefundFailed, alertAdmins } = require('../services/adminAlertService');
 const { isPaymentStillUsable } = require('../services/orphanPaymentService');
+const { openVehicleNotFoundDispute, DISPUTE_DEADLINES } = require('../controllers/disputeController');
 
 // --- Liste et détails des réservations ---
 
@@ -744,6 +745,7 @@ router.put('/:id', protect, async (req, res) => {
 
 // Raisons valables d'annulation pour les déneigeurs
 const VALID_WORKER_CANCELLATION_REASONS = [
+    'vehicle_not_found',      // Sur place, vehicule introuvable / client injoignable
     'vehicle_breakdown',      // Panne de véhicule
     'medical_emergency',      // Urgence médicale
     'severe_weather',         // Conditions météo dangereuses
@@ -803,6 +805,11 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
                 success: false,
                 message: 'Réservation non trouvée ou vous n\'êtes pas assigné à cette tâche',
             });
+        }
+
+        // Vehicule introuvable : ce n'est pas la faute du deneigeur
+        if (reasonCode === 'vehicle_not_found') {
+            return cancelVehicleNotFound(req, res, reservation, description);
         }
 
         const fullReason = reasonCode === 'other'
@@ -936,6 +943,161 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
         });
     }
 });
+
+/** Delai minimum apres "en route" avant de signaler un vehicule introuvable. */
+const VEHICLE_NOT_FOUND_MIN_MINUTES = 15;
+
+/**
+ * Le deneigeur, sur place, ne trouve pas le vehicule et ne joint pas le
+ * client. Traite comme une annulation du client en route : le client paie les
+ * frais (50 %), le deneigeur recoit sa compensation et ne perd aucun point.
+ * Un litige est ouvert d'office : l'admin verifie et le client peut contester
+ * (s'il a raison, les frais lui sont rendus et la compensation reprise).
+ */
+async function cancelVehicleNotFound(req, res, reservation, description) {
+    const round2 = (n) => Math.round(n * 100) / 100;
+    const now = new Date();
+
+    if (reservation.status !== 'enRoute') {
+        return res.status(400).json({
+            success: false,
+            code: 'NOT_EN_ROUTE',
+            message: 'Le véhicule introuvable se signale une fois en route vers le client, avant de commencer.',
+        });
+    }
+    const enRouteAt = reservation.workerEnRouteAt ? new Date(reservation.workerEnRouteAt) : null;
+    if (enRouteAt && now - enRouteAt < VEHICLE_NOT_FOUND_MIN_MINUTES * 60 * 1000) {
+        return res.status(400).json({
+            success: false,
+            code: 'TOO_EARLY',
+            message: `Vous pourrez signaler le véhicule introuvable ${VEHICLE_NOT_FOUND_MIN_MINUTES} minutes après être parti. D’ici là, essayez de joindre le client par la messagerie.`,
+        });
+    }
+
+    const isPaid = reservation.paymentStatus === 'paid';
+    const total = reservation.totalPrice || 0;
+    const feePercent = CANCELLATION_POLICY.EN_ROUTE_FEE_PERCENT;
+    const fee = isPaid ? round2(total * feePercent / 100) : 0;
+    const refundAmount = isPaid ? round2(total - fee) : 0;
+    const details = (description || '').trim();
+    const cancelReason = `Véhicule introuvable / client injoignable${details ? ` : ${details}` : ''}`;
+
+    // Le deneigeur reste sur la reservation : c'est lui qui recoit la compensation
+    const cancelled = await Reservation.findOneAndUpdate(
+        { _id: reservation._id, workerId: req.user.id, status: 'enRoute' },
+        {
+            $set: {
+                status: 'cancelled',
+                cancelledAt: now,
+                cancelledBy: 'worker',
+                cancelReason,
+                cancellationFee: {
+                    amount: fee,
+                    percentage: feePercent,
+                    charged: fee > 0,
+                    chargedAt: fee > 0 ? now : null,
+                },
+                ...(refundAmount > 0 && { paymentStatus: 'pending_refund' }),
+            },
+        },
+        { new: true },
+    );
+    if (!cancelled) {
+        return res.status(409).json({
+            success: false,
+            message: 'Cette réservation vient de changer. Rafraîchissez vos travaux.',
+        });
+    }
+
+    // Le reste est rendu au client
+    let refunded = refundAmount <= 0;
+    if (refundAmount > 0 && cancelled.paymentIntentId) {
+        try {
+            await stripe.refunds.create(
+                {
+                    payment_intent: cancelled.paymentIntentId,
+                    amount: Math.round(refundAmount * 100),
+                    reason: 'requested_by_customer',
+                },
+                { idempotencyKey: `vehicle_not_found_refund_${cancelled._id}` },
+            );
+            cancelled.paymentStatus = 'partially_refunded';
+            cancelled.refundAmount = refundAmount;
+            cancelled.refundedAt = new Date();
+            refunded = true;
+        } catch (refundError) {
+            console.error('❌ Remboursement (véhicule introuvable):', refundError.message);
+            await alertRefundFailed(cancelled, refundAmount, refundError);
+        }
+        await cancelled.save();
+    }
+
+    // Compensation du deneigeur : sa part au prorata des frais retenus
+    const compensation = round2(workerShareOf(cancelled) * feePercent / 100);
+    if (fee > 0) {
+        cancelled.payout = {
+            status: 'pending',
+            workerAmount: compensation,
+            platformFee: round2(fee - compensation),
+            stripeFee: 0,
+        };
+        await cancelled.save();
+        const result = await payoutCancellationCompensation(cancelled);
+        console.log(`💰 Compensation véhicule introuvable ${cancelled._id}: ${result.status}`);
+    }
+
+    // Verification par l'admin, contestation possible par le client
+    let dispute = null;
+    try {
+        dispute = await openVehicleNotFoundDispute(cancelled, {
+            workerId: req.user.id,
+            description: details || null,
+            cancellationFee: fee,
+        });
+    } catch (disputeError) {
+        console.error('❌ Litige véhicule introuvable non ouvert:', disputeError.message);
+        await alertAdmins(
+            'Véhicule introuvable à vérifier',
+            `Le déneigeur a annulé la réservation #${cancelled._id} (véhicule introuvable) mais le litige n'a pas pu être ouvert (${disputeError.message}). Vérifiez le dossier.`,
+            { reservationId: cancelled._id },
+        ).catch(() => {});
+    }
+
+    await safeNotify(() => Notification.createNotification({
+        userId: cancelled.userId,
+        type: 'reservationCancelled',
+        title: 'Votre véhicule n’a pas été trouvé',
+        message: fee > 0
+            ? `Votre déneigeur n’a pas trouvé votre véhicule et n’a pas pu vous joindre. La réservation est annulée : ${fee.toFixed(2)} $ de frais (${feePercent} %) sont retenus${refunded ? ` et ${refundAmount.toFixed(2)} $ vous sont remboursés` : ', le reste vous sera remboursé'}. Si votre véhicule était bien là, contestez dans « Mes litiges » d’ici ${DISPUTE_DEADLINES.response} h.`
+            : `Votre déneigeur n’a pas trouvé votre véhicule et n’a pas pu vous joindre. La réservation est annulée. Si votre véhicule était bien là, contestez dans « Mes litiges » d’ici ${DISPUTE_DEADLINES.response} h.`,
+        priority: 'high',
+        reservationId: cancelled._id,
+        metadata: {
+            reservationId: cancelled._id,
+            cancellationFee: fee,
+            refundAmount,
+            ...(dispute && { disputeId: dispute._id }),
+        },
+    }), 'vehicleNotFound:client');
+
+    return res.status(200).json({
+        success: true,
+        message: compensation > 0
+            ? `Réservation annulée sans pénalité. Vous recevrez ${compensation.toFixed(2)} $ de compensation. Un litige est ouvert pour vérification : le client peut le contester.`
+            : 'Réservation annulée sans pénalité. Un litige est ouvert pour vérification : le client peut le contester.',
+        reservation: {
+            id: cancelled._id,
+            status: cancelled.status,
+            cancelledAt: cancelled.cancelledAt,
+            cancelReason,
+        },
+        consequence: null,
+        reliability: null,
+        compensation,
+        disputeId: dispute?._id || null,
+        stats: {},
+    });
+}
 
 /**
  * PATCH /api/reservations/:id/cancel-by-client (et DELETE /api/reservations/:id)

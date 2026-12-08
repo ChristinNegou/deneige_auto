@@ -4,6 +4,22 @@
  * @module middleware/validators
  */
 
+
+/**
+ * Preuves de litige : seulement des photos envoyees par l'app (stockage
+ * Cloudinary, dossier des litiges), pas n'importe quelle adresse web.
+ */
+const isDisputePhotoUrl = (url) => {
+    if (typeof url !== 'string') return false;
+    let parsed;
+    try { parsed = new URL(url); } catch { return false; }
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') return false;
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+    if (cloud && !parsed.pathname.startsWith(`/${cloud}/`)) return false;
+    return parsed.pathname.includes('/deneige-auto/disputes/');
+};
+const PHOTO_MESSAGE = 'Photo invalide : ajoutez vos photos depuis l’application.';
+
 const { body, param, query, validationResult } = require('express-validator');
 
 /**
@@ -423,6 +439,9 @@ const validateCreateDispute = [
         .optional()
         .isArray({ max: 10 })
         .withMessage('Maximum 10 photos autorisées'),
+    body('photos.*')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
     body('gpsLocation.latitude')
         .optional()
         .isFloat({ min: -90, max: 90 })
@@ -447,6 +466,9 @@ const validateReportNoShow = [
         .optional()
         .isArray({ max: 10 })
         .withMessage('Maximum 10 photos autorisées'),
+    body('photos.*')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
     handleValidationErrors,
 ];
 
@@ -464,6 +486,35 @@ const validateDisputeResponse = [
         .optional()
         .isArray({ max: 10 })
         .withMessage('Maximum 10 photos autorisées'),
+    body('photos.*')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
+    handleValidationErrors,
+];
+
+const validateDisputeEvidence = [
+    param('id')
+        .isMongoId()
+        .withMessage('ID de litige invalide'),
+    body('photos')
+        .optional()
+        .isArray({ max: 10 })
+        .withMessage('Maximum 10 photos autorisées'),
+    body('photos.*')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
+    body('documents')
+        .optional()
+        .isArray({ max: 10 })
+        .withMessage('Maximum 10 documents autorisés'),
+    body('documents.*.url')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
+    body('description')
+        .optional()
+        .trim()
+        .isLength({ max: 500 })
+        .withMessage('La description ne peut pas dépasser 500 caractères'),
     handleValidationErrors,
 ];
 
@@ -527,7 +578,7 @@ const validateDisputePagination = [
         .withMessage('Statut invalide'),
     query('type')
         .optional()
-        .isIn(['no_show', 'incomplete_work', 'quality_issue', 'late_arrival', 'damage', 'wrong_location', 'overcharge', 'unprofessional', 'payment_issue', 'other'])
+        .isIn(['no_show', 'incomplete_work', 'quality_issue', 'late_arrival', 'damage', 'wrong_location', 'overcharge', 'unprofessional', 'payment_issue', 'vehicle_not_found', 'other'])
         .withMessage('Type invalide'),
     query('priority')
         .optional()
@@ -642,6 +693,8 @@ module.exports = {
     validateReportNoShow,
     validateDisputeResponse,
     validateDisputeAppeal,
+    validateDisputeEvidence,
+    isDisputePhotoUrl,
     validateResolveDispute,
     validateDisputePagination,
     // Admin

@@ -2640,7 +2640,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get wfaq_a10 =>
-      'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule est introuvable après 15 minutes et sans réponse du client, vous pouvez signaler le problème et annuler le job sans pénalité.';
+      'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule reste introuvable et que le client ne répond pas, annulez avec la raison « Véhicule introuvable » (possible 15 minutes après être parti) : aucune pénalité, vous recevez votre compensation et un litige est ouvert pour vérification. Le client peut le contester.';
 
   @override
   String get wfaq_q11 => 'Comment signaler un problème avec un job?';
@@ -3808,6 +3808,17 @@ class AppLocalizationsFr extends AppLocalizations {
       'Mon équipement de déneigement est défaillant';
 
   @override
+  String get worker_cancelReasonVehicleNotFound => 'Véhicule introuvable';
+
+  @override
+  String get worker_cancelReasonVehicleNotFoundDesc =>
+      'Je suis sur place, le véhicule n’y est pas et le client ne répond pas';
+
+  @override
+  String get worker_cancelVehicleNotFoundInfo =>
+      'Sans pénalité : le client paie les frais d’annulation et vous recevez votre compensation. Possible 15 minutes après être parti. Un litige est ouvert pour vérification et le client peut le contester.';
+
+  @override
   String get worker_cancelReasonFamilyEmergency => 'Urgence familiale';
 
   @override
@@ -4875,7 +4886,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get workerFaq_a10 =>
-      'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule est introuvable après 15 minutes et sans réponse du client, vous pouvez signaler le problème et annuler le job sans pénalité.';
+      'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule reste introuvable et que le client ne répond pas, annulez avec la raison « Véhicule introuvable » (possible 15 minutes après être parti) : aucune pénalité, vous recevez votre compensation et un litige est ouvert pour vérification. Le client peut le contester.';
 
   @override
   String get workerFaq_q11 => 'Comment signaler un problème avec un job?';

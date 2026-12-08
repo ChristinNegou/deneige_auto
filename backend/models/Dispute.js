@@ -21,9 +21,16 @@ const disputeSchema = new mongoose.Schema({
             'overcharge',        // Surfacturation
             'unprofessional',    // Comportement non professionnel
             'payment_issue',     // Problème de paiement
+            'vehicle_not_found', // Deneigeur sur place, vehicule introuvable (ouvert a l'annulation)
             'other'              // Autre
         ],
         required: [true, 'Le type de litige est requis'],
+    },
+
+    // Admins deja prevenus que le delai de reponse est passe
+    responseOverdueAlertedAt: {
+        type: Date,
+        default: null,
     },
 
     // Réservation concernée

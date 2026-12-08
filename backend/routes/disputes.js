@@ -11,6 +11,7 @@ const {
     validateReportNoShow,
     validateDisputeResponse,
     validateDisputeAppeal,
+    validateDisputeEvidence,
     validateResolveDispute,
     validateDisputePagination,
     validateMongoId,
@@ -119,7 +120,7 @@ router.post('/:id/respond', protect, validateDisputeResponse, respondToDispute);
  * POST /api/disputes/:id/evidence
  * Ajoute des preuves (photos, documents) à un litige existant.
  */
-router.post('/:id/evidence', protect, validateMongoId(), addEvidence);
+router.post('/:id/evidence', protect, validateDisputeEvidence, addEvidence);
 
 /**
  * POST /api/disputes/:id/appeal

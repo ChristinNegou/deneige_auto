@@ -1178,6 +1178,13 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
         label: l10n.worker_cancelReasonEquipmentFailure,
         description: l10n.worker_cancelReasonEquipmentFailureDesc,
       ),
+      // Sur place seulement : sans penalite, verifie par un litige
+      if (job.status == JobStatus.enRoute)
+        'vehicle_not_found': WorkerCancellationReason(
+          code: 'vehicle_not_found',
+          label: l10n.worker_cancelReasonVehicleNotFound,
+          description: l10n.worker_cancelReasonVehicleNotFoundDesc,
+        ),
     };
 
     String? selectedReasonCode;
@@ -1227,7 +1234,11 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          AppLocalizations.of(context)!.worker_cancelWarning,
+                          selectedReasonCode == 'vehicle_not_found'
+                              ? AppLocalizations.of(context)!
+                                  .worker_cancelVehicleNotFoundInfo
+                              : AppLocalizations.of(context)!
+                                  .worker_cancelWarning,
                           style: TextStyle(
                             color: AppTheme.warning,
                             fontSize: 12,

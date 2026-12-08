@@ -39,8 +39,9 @@ class _CreateDisputePageState extends State<CreateDisputePage> {
   final ImagePicker _picker = ImagePicker();
 
   // Types disponibles (exclure noShow qui a son propre écran)
-  final List<DisputeType> _availableTypes =
-      DisputeType.values.where((t) => t != DisputeType.noShow).toList();
+  final List<DisputeType> _availableTypes = DisputeType.values
+      .where((t) => t != DisputeType.noShow && t != DisputeType.vehicleNotFound)
+      .toList();
 
   @override
   void initState() {

@@ -4877,7 +4877,7 @@ abstract class AppLocalizations {
   /// No description provided for @wfaq_a10.
   ///
   /// In fr, this message translates to:
-  /// **'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule est introuvable après 15 minutes et sans réponse du client, vous pouvez signaler le problème et annuler le job sans pénalité.'**
+  /// **'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule reste introuvable et que le client ne répond pas, annulez avec la raison « Véhicule introuvable » (possible 15 minutes après être parti) : aucune pénalité, vous recevez votre compensation et un litige est ouvert pour vérification. Le client peut le contester.'**
   String get wfaq_a10;
 
   /// No description provided for @wfaq_q11.
@@ -6950,6 +6950,24 @@ abstract class AppLocalizations {
   /// **'Mon équipement de déneigement est défaillant'**
   String get worker_cancelReasonEquipmentFailureDesc;
 
+  /// No description provided for @worker_cancelReasonVehicleNotFound.
+  ///
+  /// In fr, this message translates to:
+  /// **'Véhicule introuvable'**
+  String get worker_cancelReasonVehicleNotFound;
+
+  /// No description provided for @worker_cancelReasonVehicleNotFoundDesc.
+  ///
+  /// In fr, this message translates to:
+  /// **'Je suis sur place, le véhicule n’y est pas et le client ne répond pas'**
+  String get worker_cancelReasonVehicleNotFoundDesc;
+
+  /// No description provided for @worker_cancelVehicleNotFoundInfo.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sans pénalité : le client paie les frais d’annulation et vous recevez votre compensation. Possible 15 minutes après être parti. Un litige est ouvert pour vérification et le client peut le contester.'**
+  String get worker_cancelVehicleNotFoundInfo;
+
   /// No description provided for @worker_cancelReasonFamilyEmergency.
   ///
   /// In fr, this message translates to:
@@ -8795,7 +8813,7 @@ abstract class AppLocalizations {
   /// No description provided for @workerFaq_a10.
   ///
   /// In fr, this message translates to:
-  /// **'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule est introuvable après 15 minutes et sans réponse du client, vous pouvez signaler le problème et annuler le job sans pénalité.'**
+  /// **'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule reste introuvable et que le client ne répond pas, annulez avec la raison « Véhicule introuvable » (possible 15 minutes après être parti) : aucune pénalité, vous recevez votre compensation et un litige est ouvert pour vérification. Le client peut le contester.'**
   String get workerFaq_a10;
 
   /// No description provided for @workerFaq_q11.

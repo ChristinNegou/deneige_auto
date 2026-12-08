@@ -12,6 +12,8 @@ enum DisputeType {
   wrongLocation('wrong_location', 'Mauvais emplacement'),
   overcharge('overcharge', 'Surfacturation'),
   unprofessional('unprofessional', 'Comportement inapproprié'),
+  // Ouvert d'office quand le deneigeur annule (vehicule introuvable)
+  vehicleNotFound('vehicle_not_found', 'Véhicule introuvable'),
   other('other', 'Autre');
 
   final String value;

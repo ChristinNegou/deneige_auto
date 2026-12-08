@@ -386,6 +386,8 @@ class _MyDisputesPageState extends State<MyDisputesPage> {
         return Icons.warning;
       case DisputeType.wrongLocation:
         return Icons.location_off;
+      case DisputeType.vehicleNotFound:
+        return Icons.search_off;
       case DisputeType.overcharge:
         return Icons.money_off;
       case DisputeType.unprofessional:
@@ -409,6 +411,8 @@ class _MyDisputesPageState extends State<MyDisputesPage> {
         return AppTheme.error;
       case DisputeType.wrongLocation:
         return AppTheme.error;
+      case DisputeType.vehicleNotFound:
+        return AppTheme.warning;
       case DisputeType.overcharge:
         return AppTheme.error;
       case DisputeType.unprofessional:

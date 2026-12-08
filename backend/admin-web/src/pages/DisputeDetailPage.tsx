@@ -35,6 +35,16 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
   const [clientPenalty, setClientPenalty] = useState('none');
   const [notes, setNotes] = useState('');
   const needsAmount = decision === 'partial_refund';
+  // Vehicule introuvable : soit le deneigeur a raison (frais maintenus), soit
+  // le client (frais rendus, compensation du deneigeur reprise)
+  const vehicleNotFound = dispute.type === 'vehicle_not_found';
+  const feeRefund = Math.min(dispute.reservation?.cancellationFee?.amount ?? 0, maxRefund);
+  const decisions: Record<string, string> = vehicleNotFound
+    ? {
+        favor_claimant: 'Le déneigeur a raison : frais maintenus',
+        favor_respondent: `Le client a raison : frais rendus (${formatMoney(feeRefund)}), compensation reprise`,
+      }
+    : disputeDecisions;
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -42,7 +52,9 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
         method: 'POST',
         body: {
           decision,
-          refundAmount: decision === 'full_refund' ? maxRefund : needsAmount ? Number(refundAmount) : 0,
+          refundAmount: vehicleNotFound
+            ? decision === 'favor_respondent' ? feeRefund : 0
+            : decision === 'full_refund' ? maxRefund : needsAmount ? Number(refundAmount) : 0,
           workerPenalty,
           clientPenalty,
           notes,
@@ -66,7 +78,7 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
           <Label htmlFor="decision">Décision</Label>
           <Select id="decision" value={decision} onChange={(e) => setDecision(e.target.value)}>
             <option value="">Choisir…</option>
-            {Object.entries(disputeDecisions).map(([value, label]) => (
+            {Object.entries(decisions).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
