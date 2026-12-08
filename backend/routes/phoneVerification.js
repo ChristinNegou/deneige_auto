@@ -209,7 +209,11 @@ router.post('/verify-code', validateVerifyCode, async (req, res) => {
             // hors schema serait supprime par Mongoose et le mot de passe
             // serait hashe deux fois, rendant toute connexion impossible).
             const user = new User(userData);
-            user.$locals.skipPasswordHash = passwordHashed === true;
+            // send-code hashe toujours le mot de passe ; on reconnait aussi un
+            // hash bcrypt pour les inscriptions en attente creees avant le
+            // drapeau passwordHashed.
+            user.$locals.skipPasswordHash = passwordHashed === true
+                || /^\$2[aby]\$\d{2}\$/.test(password || '');
             await user.save();
 
             // Générer le token JWT

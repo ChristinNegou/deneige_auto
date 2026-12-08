@@ -325,16 +325,21 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                           controller: _controllers[index],
                           focusNode: _focusNodes[index],
                           textAlign: TextAlign.center,
+                          textAlignVertical: TextAlignVertical.center,
                           keyboardType: TextInputType.number,
                           maxLength: 1,
                           style: TextStyle(
-                            fontSize: 28,
+                            fontSize: 26,
+                            height: 1.2,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: -0.6,
                             color: AppTheme.textPrimary,
                           ),
                           decoration: InputDecoration(
                             counterText: '',
+                            // Sans marge interne : celle du theme (16 px de
+                            // chaque cote) coupait le chiffre dans la case.
+                            contentPadding: EdgeInsets.zero,
+                            isDense: true,
                             filled: true,
                             fillColor: AppTheme.surfaceContainer,
                             border: OutlineInputBorder(

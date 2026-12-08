@@ -62,6 +62,29 @@ describe('Inscription avec date de naissance', () => {
     expect(user.dateOfBirth.toISOString().slice(0, 10)).toBe('1990-04-12');
   });
 
+  it('permet de se reconnecter avec le mot de passe choisi a l\'inscription', async () => {
+    const sent = await request(app)
+      .post('/api/phone/send-code')
+      .send(registration({ phoneNumber: '+15145550102', email: 'client@example.com', role: 'client' }));
+    expect(sent.status).toBe(200);
+
+    const verified = await request(app)
+      .post('/api/phone/verify-code')
+      .send({ phoneNumber: '+15145550102', code: sent.body.devCode });
+    expect(verified.status).toBe(201);
+
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'client@example.com', password: 'Secret123' });
+    expect(login.status).toBe(200);
+    expect(login.body.token).toBeTruthy();
+
+    const wrong = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'client@example.com', password: 'Mauvais123' });
+    expect(wrong.status).toBe(401);
+  });
+
   it('refuse une personne de moins de 18 ans', async () => {
     const res = await request(app)
       .post('/api/phone/send-code')
