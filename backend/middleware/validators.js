@@ -419,10 +419,6 @@ const validateCreateDispute = [
         .withMessage('La description est requise')
         .isLength({ min: 10, max: 2000 })
         .withMessage('La description doit contenir entre 10 et 2000 caractères'),
-    body('claimedAmount')
-        .optional()
-        .isFloat({ min: 0, max: 10000 })
-        .withMessage('Le montant réclamé doit être entre 0$ et 10,000$'),
     body('photos')
         .optional()
         .isArray({ max: 10 })

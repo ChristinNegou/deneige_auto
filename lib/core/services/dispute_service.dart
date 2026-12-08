@@ -339,7 +339,6 @@ class DisputeService {
     required String reservationId,
     required DisputeType type,
     required String description,
-    double? claimedAmount,
     List<String>? photos,
     Map<String, double>? gpsLocation,
   }) async {
@@ -349,7 +348,6 @@ class DisputeService {
         'reservationId': reservationId,
         'type': type.value,
         'description': description,
-        if (claimedAmount != null) 'claimedAmount': claimedAmount,
         if (photos != null) 'photos': photos,
         if (gpsLocation != null) 'gpsLocation': gpsLocation,
       },

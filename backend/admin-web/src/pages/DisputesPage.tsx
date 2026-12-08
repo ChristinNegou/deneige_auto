@@ -41,7 +41,7 @@ const columns: Column<Dispute>[] = [
       return <Badge tone={s.tone}>{s.label}</Badge>;
     },
   },
-  { header: 'Réclamé', align: 'right', cell: (d) => <span className="tabular font-extrabold">{formatMoney(d.claimedAmount)}</span> },
+  { header: 'Payé', align: 'right', cell: (d) => <span className="tabular font-extrabold">{formatMoney(d.reservation?.totalPrice)}</span> },
 ];
 
 export function DisputesPage() {

@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/network/dio_client.dart';
@@ -31,7 +30,6 @@ class CreateDisputePage extends StatefulWidget {
 class _CreateDisputePageState extends State<CreateDisputePage> {
   final _formKey = GlobalKey<FormState>();
   final _descriptionController = TextEditingController();
-  final _amountController = TextEditingController();
   late DisputeService _disputeService;
   final LocationService _locationService = LocationService();
 
@@ -53,7 +51,6 @@ class _CreateDisputePageState extends State<CreateDisputePage> {
   @override
   void dispose() {
     _descriptionController.dispose();
-    _amountController.dispose();
     super.dispose();
   }
 
@@ -157,11 +154,6 @@ class _CreateDisputePageState extends State<CreateDisputePage> {
     setState(() => _isLoading = true);
 
     try {
-      double? claimedAmount;
-      if (_amountController.text.isNotEmpty) {
-        claimedAmount = double.tryParse(_amountController.text);
-      }
-
       // Capture de la position GPS (non-bloquant si échec)
       Map<String, double>? gpsLocation;
       final position = await _locationService.getCurrentPosition();
@@ -182,7 +174,6 @@ class _CreateDisputePageState extends State<CreateDisputePage> {
         reservationId: widget.reservationId,
         type: _selectedType,
         description: _descriptionController.text.trim(),
-        claimedAmount: claimedAmount,
         photos: photoUrls,
         gpsLocation: gpsLocation,
       );
@@ -330,12 +321,6 @@ class _CreateDisputePageState extends State<CreateDisputePage> {
                 _buildSectionTitle(l10n.common_description),
                 const SizedBox(height: 12),
                 _buildDescriptionField(),
-                const SizedBox(height: 24),
-
-                // Montant réclamé (optionnel)
-                _buildSectionTitle(l10n.dispute_claimedAmountOptional),
-                const SizedBox(height: 12),
-                _buildAmountField(),
                 const SizedBox(height: 24),
 
                 // Photos
@@ -518,56 +503,6 @@ class _CreateDisputePageState extends State<CreateDisputePage> {
         }
         if (value.trim().length < 20) {
           return l10n.dispute_descriptionTooShort;
-        }
-        return null;
-      },
-    );
-  }
-
-  Widget _buildAmountField() {
-    final l10n = AppLocalizations.of(context)!;
-    return TextFormField(
-      controller: _amountController,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
-      ],
-      style: TextStyle(color: AppTheme.textPrimary),
-      decoration: InputDecoration(
-        hintText: 'Ex: 25.00',
-        hintStyle: TextStyle(color: AppTheme.textTertiary),
-        prefixIcon: Icon(Icons.attach_money, color: AppTheme.primary),
-        suffixText: '\$',
-        suffixStyle: TextStyle(color: AppTheme.textSecondary),
-        filled: true,
-        fillColor: AppTheme.surfaceContainer,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppTheme.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppTheme.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppTheme.primary, width: 2),
-        ),
-        helperText: 'Maximum: ${widget.totalPrice.toStringAsFixed(2)} \$',
-        helperStyle: TextStyle(color: AppTheme.textTertiary),
-      ),
-      validator: (value) {
-        if (value != null && value.isNotEmpty) {
-          final amount = double.tryParse(value);
-          if (amount == null) {
-            return l10n.dispute_invalidAmount;
-          }
-          if (amount > widget.totalPrice) {
-            return l10n.dispute_amountExceedsPaid;
-          }
-          if (amount <= 0) {
-            return l10n.dispute_amountMustBePositive;
-          }
         }
         return null;
       },

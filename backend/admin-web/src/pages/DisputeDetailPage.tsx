@@ -76,7 +76,7 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
         {needsAmount && (
           <div>
             <Label htmlFor="refund">
-              Montant remboursé (réclamé : {formatMoney(dispute.claimedAmount)}, max. {formatMoney(maxRefund)})
+              Montant remboursé ({(dispute.claimedAmount ?? 0) > 0 && <>réclamé : {formatMoney(dispute.claimedAmount)}, </>}max. {formatMoney(maxRefund)})
             </Label>
             <Input id="refund" type="number" min="0.01" max={maxRefund} step="0.01" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} />
           </div>
@@ -190,7 +190,8 @@ export function DisputeDetailPage() {
               <Field label="Défendeur">
                 {d.respondent?.user ? <Link className="text-glacier hover:underline" to={`/users/${d.respondent.user._id}`}>{fullName(d.respondent.user)}</Link> : '—'}
               </Field>
-              <Field label="Montant réclamé">{formatMoney(d.claimedAmount)}</Field>
+              {/* Anciens litiges, absences et contestations de carte seulement */}
+              {(d.claimedAmount ?? 0) > 0 && <Field label="Montant réclamé">{formatMoney(d.claimedAmount)}</Field>}
               <Field label="Réservation">
                 {d.reservation ? <Link className="text-glacier hover:underline" to={`/reservations/${d.reservation._id}`}>{formatMoney(d.reservation.totalPrice)} · {formatDateTime(d.reservation.departureTime)}</Link> : '—'}
               </Field>

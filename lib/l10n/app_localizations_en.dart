@@ -1525,12 +1525,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dispute_describeRequired => 'Please describe the problem';
 
   @override
-  String get dispute_amountExceedsPaid => 'Amount cannot exceed the paid price';
-
-  @override
-  String get dispute_amountMustBePositive => 'Amount must be positive';
-
-  @override
   String get dispute_respondTitle => 'Respond to dispute';
 
   @override
@@ -1775,9 +1769,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dispute_chooseFromGallery => 'Choose from gallery';
 
   @override
-  String get dispute_claimedAmountOptional => 'Claimed amount (optional)';
-
-  @override
   String get dispute_photosEvidence => 'Photos (evidence)';
 
   @override
@@ -1791,9 +1782,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get dispute_descriptionTooShort =>
       'Description too short (minimum 20 characters)';
-
-  @override
-  String get dispute_invalidAmount => 'Invalid amount';
 
   @override
   String get dispute_submit => 'Submit dispute';
@@ -2468,7 +2456,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faq_a16 =>
-      'To create a dispute:\n1. Go to Profile > My disputes > Create a dispute\n2. Select the reservation in question\n3. Choose the type of problem (incomplete work, insufficient quality, damage, etc.)\n4. Describe the situation in detail\n5. Add photos as evidence\n6. Indicate the amount claimed if applicable\n7. Submit your dispute';
+      'To create a dispute:\n1. Go to Profile > My disputes > Create a dispute\n2. Select the reservation in question\n3. Choose the type of problem (incomplete work, insufficient quality, damage, etc.)\n4. Describe the situation in detail\n5. Add photos as evidence\n6. Submit your dispute';
 
   @override
   String get faq_q17 => 'What types of disputes can I report?';

@@ -1539,13 +1539,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get dispute_describeRequired => 'Veuillez décrire le problème';
 
   @override
-  String get dispute_amountExceedsPaid =>
-      'Le montant ne peut pas dépasser le prix payé';
-
-  @override
-  String get dispute_amountMustBePositive => 'Le montant doit être positif';
-
-  @override
   String get dispute_respondTitle => 'Répondre au litige';
 
   @override
@@ -1797,9 +1790,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get dispute_chooseFromGallery => 'Choisir depuis la galerie';
 
   @override
-  String get dispute_claimedAmountOptional => 'Montant réclamé (optionnel)';
-
-  @override
   String get dispute_photosEvidence => 'Photos (preuves)';
 
   @override
@@ -1813,9 +1803,6 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get dispute_descriptionTooShort =>
       'Description trop courte (minimum 20 caractères)';
-
-  @override
-  String get dispute_invalidAmount => 'Montant invalide';
 
   @override
   String get dispute_submit => 'Soumettre le litige';
@@ -2505,7 +2492,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get faq_a16 =>
-      'Pour créer un litige:\n1. Allez dans Profil > Mes litiges > Créer un litige\n2. Sélectionnez la réservation concernée\n3. Choisissez le type de problème (travail incomplet, qualité insuffisante, dommage, etc.)\n4. Décrivez la situation en détail\n5. Ajoutez des photos comme preuves\n6. Indiquez le montant réclamé si applicable\n7. Soumettez votre litige';
+      'Pour créer un litige:\n1. Allez dans Profil > Mes litiges > Créer un litige\n2. Sélectionnez la réservation concernée\n3. Choisissez le type de problème (travail incomplet, qualité insuffisante, dommage, etc.)\n4. Décrivez la situation en détail\n5. Ajoutez des photos comme preuves\n6. Soumettez votre litige';
 
   @override
   String get faq_q17 => 'Quels types de litiges puis-je signaler?';

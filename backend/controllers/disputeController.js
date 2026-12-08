@@ -778,7 +778,6 @@ exports.createDispute = async (req, res) => {
             type,
             description,
             photos,
-            claimedAmount,
             gpsLocation,
         } = req.body;
 
@@ -858,7 +857,6 @@ exports.createDispute = async (req, res) => {
         // Déterminer la priorité
         let priority = 'medium';
         if (['no_show', 'damage'].includes(type)) priority = 'high';
-        if (claimedAmount > 100) priority = 'high';
         if (type === 'other') priority = 'low';
 
         // Créer le litige
@@ -874,7 +872,6 @@ exports.createDispute = async (req, res) => {
                 role: isClient ? 'worker' : 'client',
             },
             description,
-            claimedAmount: claimedAmount || 0,
             priority,
             evidence: {
                 photos: photos?.map(url => ({ url, uploadedAt: new Date() })) || [],

@@ -2930,18 +2930,6 @@ abstract class AppLocalizations {
   /// **'Veuillez décrire le problème'**
   String get dispute_describeRequired;
 
-  /// No description provided for @dispute_amountExceedsPaid.
-  ///
-  /// In fr, this message translates to:
-  /// **'Le montant ne peut pas dépasser le prix payé'**
-  String get dispute_amountExceedsPaid;
-
-  /// No description provided for @dispute_amountMustBePositive.
-  ///
-  /// In fr, this message translates to:
-  /// **'Le montant doit être positif'**
-  String get dispute_amountMustBePositive;
-
   /// No description provided for @dispute_respondTitle.
   ///
   /// In fr, this message translates to:
@@ -3374,12 +3362,6 @@ abstract class AppLocalizations {
   /// **'Choisir depuis la galerie'**
   String get dispute_chooseFromGallery;
 
-  /// No description provided for @dispute_claimedAmountOptional.
-  ///
-  /// In fr, this message translates to:
-  /// **'Montant réclamé (optionnel)'**
-  String get dispute_claimedAmountOptional;
-
   /// No description provided for @dispute_photosEvidence.
   ///
   /// In fr, this message translates to:
@@ -3403,12 +3385,6 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Description trop courte (minimum 20 caractères)'**
   String get dispute_descriptionTooShort;
-
-  /// No description provided for @dispute_invalidAmount.
-  ///
-  /// In fr, this message translates to:
-  /// **'Montant invalide'**
-  String get dispute_invalidAmount;
 
   /// No description provided for @dispute_submit.
   ///
@@ -4649,7 +4625,7 @@ abstract class AppLocalizations {
   /// No description provided for @faq_a16.
   ///
   /// In fr, this message translates to:
-  /// **'Pour créer un litige:\n1. Allez dans Profil > Mes litiges > Créer un litige\n2. Sélectionnez la réservation concernée\n3. Choisissez le type de problème (travail incomplet, qualité insuffisante, dommage, etc.)\n4. Décrivez la situation en détail\n5. Ajoutez des photos comme preuves\n6. Indiquez le montant réclamé si applicable\n7. Soumettez votre litige'**
+  /// **'Pour créer un litige:\n1. Allez dans Profil > Mes litiges > Créer un litige\n2. Sélectionnez la réservation concernée\n3. Choisissez le type de problème (travail incomplet, qualité insuffisante, dommage, etc.)\n4. Décrivez la situation en détail\n5. Ajoutez des photos comme preuves\n6. Soumettez votre litige'**
   String get faq_a16;
 
   /// No description provided for @faq_q17.
