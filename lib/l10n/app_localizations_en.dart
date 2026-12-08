@@ -2513,7 +2513,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faq_a23 =>
-      'If the dispute is resolved in your favor, the refund is automatically processed to your original payment method. The timeframe is generally 3-5 business days depending on your bank.';
+      'If the dispute is resolved in your favor, the refund is automatically processed to your original payment method. The timeframe is generally 5 to 10 business days depending on your bank.';
 
   @override
   String get faq_q24 => 'How do I change my personal information?';

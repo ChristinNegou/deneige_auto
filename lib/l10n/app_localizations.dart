@@ -4727,7 +4727,7 @@ abstract class AppLocalizations {
   /// No description provided for @faq_a23.
   ///
   /// In fr, this message translates to:
-  /// **'Si le litige est résolu en votre faveur, le remboursement est automatiquement traité sur votre méthode de paiement originale. Le délai est généralement de 3-5 jours ouvrables selon votre banque.'**
+  /// **'Si le litige est résolu en votre faveur, le remboursement est automatiquement traité sur votre méthode de paiement originale. Le délai est généralement de 5 à 10 jours ouvrables selon votre banque.'**
   String get faq_a23;
 
   /// No description provided for @faq_q24.

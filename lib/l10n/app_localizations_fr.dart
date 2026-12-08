@@ -2551,7 +2551,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get faq_a23 =>
-      'Si le litige est résolu en votre faveur, le remboursement est automatiquement traité sur votre méthode de paiement originale. Le délai est généralement de 3-5 jours ouvrables selon votre banque.';
+      'Si le litige est résolu en votre faveur, le remboursement est automatiquement traité sur votre méthode de paiement originale. Le délai est généralement de 5 à 10 jours ouvrables selon votre banque.';
 
   @override
   String get faq_q24 => 'Comment modifier mes informations personnelles?';
