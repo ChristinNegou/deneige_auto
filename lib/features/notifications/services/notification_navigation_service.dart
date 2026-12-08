@@ -10,6 +10,7 @@ import '../../snow_worker/data/datasources/worker_remote_datasource.dart';
 import '../../snow_worker/domain/entities/worker_job.dart';
 import '../../chat/presentation/bloc/chat_bloc.dart';
 import '../../chat/presentation/pages/chat_screen.dart';
+import '../../support/presentation/pages/my_support_requests_page.dart';
 import '../data/models/notification_model.dart';
 import '../domain/entities/notification.dart';
 import '../../../core/theme/app_theme.dart';
@@ -28,6 +29,7 @@ class NotificationNavigationService {
   /// envoie type, reservationId, workerId, disputeId, plus titre et texte).
   static AppNotification notificationFromPush(Map<String, dynamic> data) {
     final disputeId = data['disputeId'];
+    final supportRequestId = data['supportRequestId'];
     return NotificationModel.fromJson({
       '_id': data['notificationId'] ?? '',
       'userId': '',
@@ -36,7 +38,11 @@ class NotificationNavigationService {
       'message': data['body'] ?? '',
       'reservationId': data['reservationId'],
       'workerId': data['workerId'],
-      if (disputeId != null) 'metadata': {'disputeId': disputeId},
+      if (disputeId != null || supportRequestId != null)
+        'metadata': {
+          if (disputeId != null) 'disputeId': disputeId,
+          if (supportRequestId != null) 'supportRequestId': supportRequestId,
+        },
     });
   }
 
@@ -70,6 +76,14 @@ class NotificationNavigationService {
         notification.type != NotificationType.urgentRequest &&
         (notification.reservationId ?? '').isNotEmpty) {
       await _openWorkerJob(context, notification);
+      return;
+    }
+
+    // Reponse du support : la demande complete, avec toutes les reponses
+    if (notification.metadata?['supportRequestId'] != null) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const MySupportRequestsPage()),
+      );
       return;
     }
 

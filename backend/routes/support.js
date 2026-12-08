@@ -17,6 +17,9 @@ const { supportLimiter } = require('../middleware/rateLimiter');
  * @param {string} text - Texte brut à échapper
  * @returns {string} Texte avec les entités HTML échappées
  */
+const SUBJECTS = ['bug', 'question', 'suggestion', 'other'];
+const STATUSES = ['pending', 'in_progress', 'resolved', 'closed'];
+
 const escapeHtml = (text) => {
     if (!text) return '';
     const htmlEntities = {
@@ -40,13 +43,23 @@ const escapeHtml = (text) => {
  */
 router.post('/request', protect, supportLimiter, async (req, res) => {
     try {
-        const { subject, message } = req.body;
+        const { subject } = req.body;
+        const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
 
-        // Validation
+        // Validation (messages clairs plutot qu'une erreur generique)
         if (!subject || !message) {
             return res.status(400).json({
                 success: false,
                 message: 'Le sujet et le message sont requis',
+            });
+        }
+        if (!SUBJECTS.includes(subject)) {
+            return res.status(400).json({ success: false, message: 'Sujet invalide' });
+        }
+        if (message.length < 10 || message.length > 2000) {
+            return res.status(400).json({
+                success: false,
+                message: 'Le message doit contenir entre 10 et 2000 caractères',
             });
         }
 
@@ -203,10 +216,12 @@ router.put('/requests/:id', protect, authorize('admin'), async (req, res) => {
         };
 
         if (status) {
-            updateData.status = status;
-            if (status === 'resolved') {
-                updateData.resolvedAt = Date.now();
+            if (!STATUSES.includes(status)) {
+                return res.status(400).json({ success: false, message: 'Statut invalide' });
             }
+            updateData.status = status;
+            // Rouverte : elle n'est plus resolue
+            updateData.resolvedAt = status === 'resolved' ? Date.now() : null;
         }
 
         if (adminNotes !== undefined) {
@@ -343,8 +358,9 @@ router.post('/requests/:id/respond', protect, authorize('admin'), async (req, re
                     userId: request.userId,
                     type: 'systemNotification',
                     title: 'Réponse du support',
-                    // Le modele limite le message a 500 caracteres
-                    message: message.length > 500 ? `${message.slice(0, 499)}…` : message,
+                    // Le modele limite le message a 500 caracteres ; la reponse
+                    // complete est dans « Mes demandes »
+                    message: message.length > 500 ? `${message.slice(0, 440)}… (suite dans « Mes demandes »)` : message,
                     priority: 'normal',
                     metadata: {
                         supportRequestId: request._id,

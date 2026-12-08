@@ -4382,6 +4382,24 @@ abstract class AppLocalizations {
   /// **'Autre'**
   String get support_subjectOther;
 
+  /// No description provided for @support_myRequests.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mes demandes'**
+  String get support_myRequests;
+
+  /// No description provided for @support_myRequestsEmpty.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous n’avez encore envoyé aucune demande au support.'**
+  String get support_myRequestsEmpty;
+
+  /// No description provided for @support_teamReply.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réponse du support'**
+  String get support_teamReply;
+
   /// No description provided for @support_statusPending.
   ///
   /// In fr, this message translates to:

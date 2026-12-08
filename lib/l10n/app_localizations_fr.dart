@@ -2356,6 +2356,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String get support_subjectOther => 'Autre';
 
   @override
+  String get support_myRequests => 'Mes demandes';
+
+  @override
+  String get support_myRequestsEmpty =>
+      'Vous n’avez encore envoyé aucune demande au support.';
+
+  @override
+  String get support_teamReply => 'Réponse du support';
+
+  @override
   String get support_statusPending => 'En attente';
 
   @override

@@ -7,6 +7,7 @@ import '../../data/faq_data.dart';
 import '../../domain/entities/faq_item.dart';
 import '../../domain/entities/support_request.dart';
 import '../bloc/support_bloc.dart';
+import 'my_support_requests_page.dart';
 
 class HelpSupportPage extends StatefulWidget {
   const HelpSupportPage({super.key});
@@ -432,7 +433,22 @@ class _ContactTabState extends State<_ContactTab> {
                   ),
                 ),
 
-                const SizedBox(height: 32),
+                const SizedBox(height: 16),
+
+                // Demandes deja envoyees et reponses du support
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const MySupportRequestsPage()),
+                    ),
+                    icon: const Icon(Icons.history, size: 18),
+                    label:
+                        Text(AppLocalizations.of(context)!.support_myRequests),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
 
                 // Alternative contact info
                 Center(

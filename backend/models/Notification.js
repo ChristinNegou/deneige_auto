@@ -142,6 +142,8 @@ notificationSchema.statics.createNotification = async function(data) {
                 ...(data.workerId && { workerId: data.workerId.toString() }),
                 // L'app ouvre le litige quand on touche la notification
                 ...(data.metadata?.disputeId && { disputeId: data.metadata.disputeId.toString() }),
+                // ... et la demande de support quand c'est une reponse du support
+                ...(data.metadata?.supportRequestId && { supportRequestId: data.metadata.supportRequestId.toString() }),
             };
 
             const result = await sendPushNotification(
