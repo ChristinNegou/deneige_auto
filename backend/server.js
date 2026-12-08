@@ -507,12 +507,15 @@ io.on('connection', (socket) => {
         }
     });
 
-    // Indicateur de frappe
+    // Indicateur de frappe : seulement depuis une conversation rejointe
+    // (verifiee a chat:join), avec la reservation pour que l'app l'affiche
     socket.on('chat:typing', (data) => {
-        const { reservationId, isTyping } = data;
-        if (reservationId && isValidObjectId(reservationId)) {
-            socket.to(`reservation:${reservationId}`).emit('chat:typing', {
+        const { reservationId, isTyping } = data || {};
+        const room = `reservation:${reservationId}`;
+        if (reservationId && isValidObjectId(reservationId) && socket.rooms.has(room)) {
+            socket.to(room).emit('chat:typing', {
                 userId: socket.userId,
+                reservationId,
                 isTyping: !!isTyping,
             });
         }

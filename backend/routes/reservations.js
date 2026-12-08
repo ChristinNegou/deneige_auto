@@ -825,6 +825,13 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
             });
         }
 
+        // Il n'est plus partie a la conversation (temps reel)
+        try {
+            req.app.get('io')?.in(`user:${req.user.id}`).socketsLeave(`reservation:${reservation._id}`);
+        } catch (socketError) {
+            console.error('[Socket.IO] Sortie du chat après désistement:', socketError.message);
+        }
+
         // Vehicule introuvable : ce n'est pas la faute du deneigeur
         if (reasonCode === 'vehicle_not_found') {
             return cancelVehicleNotFound(req, res, reservation, description);

@@ -6,6 +6,25 @@ const Message = require('../models/Message');
 const Reservation = require('../models/Reservation');
 const Notification = require('../models/Notification');
 
+/**
+ * Acces a la conversation : le client, ou le deneigeur actuel. Celui-ci ne
+ * voit que ce qui a ete echange depuis qu'il a accepte (pas la conversation
+ * avec un deneigeur qui s'est desiste).
+ */
+const accessOf = (reservation, userId) => {
+    const clientId = String(reservation.userId?._id || reservation.userId);
+    const workerId = reservation.workerId ? String(reservation.workerId._id || reservation.workerId) : null;
+    const isClient = clientId === String(userId);
+    const isWorker = workerId === String(userId);
+    return {
+        isClient,
+        isWorker,
+        allowed: isClient || isWorker,
+        since: isWorker ? reservation.assignedAt || null : null,
+        partyIds: [clientId, workerId].filter(Boolean),
+    };
+};
+
 // @route   GET /api/messages/:reservationId
 // @desc    Récupérer les messages d'une conversation
 // @access  Private (Client ou Worker de la réservation)
@@ -27,10 +46,8 @@ router.get('/:reservationId', protect, async (req, res) => {
             });
         }
 
-        const isClient = reservation.userId.toString() === req.user.id;
-        const isWorker = reservation.workerId?.toString() === req.user.id;
-
-        if (!isClient && !isWorker) {
+        const access = accessOf(reservation, req.user.id);
+        if (!access.allowed) {
             return res.status(403).json({
                 success: false,
                 message: 'Accès non autorisé à cette conversation',
@@ -41,10 +58,11 @@ router.get('/:reservationId', protect, async (req, res) => {
         const messages = await Message.getConversation(reservationId, {
             limit,
             before: before ? new Date(before) : null,
+            since: access.since,
         });
 
         // Marquer les messages comme lus
-        await Message.markAsRead(reservationId, req.user.id);
+        await Message.markAsRead(reservationId, req.user.id, access.since);
 
         res.status(200).json({
             success: true,
@@ -67,13 +85,14 @@ router.get('/:reservationId', protect, async (req, res) => {
 router.post('/:reservationId', protect, async (req, res) => {
     try {
         const { reservationId } = req.params;
-        const { messageType = 'text', imageUrl, location } = req.body;
+        const { messageType = 'text' } = req.body;
         const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
 
-        if (!['text', 'image', 'location'].includes(messageType)) {
+        // L'app n'envoie que du texte : pas de photo ni de position non verifiees
+        if (messageType !== 'text') {
             return res.status(400).json({ success: false, message: 'Type de message invalide' });
         }
-        if (messageType === 'text' && !content) {
+        if (!content) {
             return res.status(400).json({
                 success: false,
                 message: 'Le contenu du message est requis',
@@ -132,15 +151,13 @@ router.post('/:reservationId', protect, async (req, res) => {
             reservationId,
             senderId: req.user.id,
             senderRole: isClient ? 'client' : 'worker',
-            content: content || (messageType === 'image' ? 'Photo' : 'Position'),
-            messageType,
-            imageUrl: messageType === 'image' ? imageUrl : null,
-            location: messageType === 'location' ? location : null,
+            content,
+            messageType: 'text',
         });
 
         // Récupérer le message avec les infos du sender
         const populatedMessage = await Message.findById(message._id)
-            .populate('senderId', 'firstName lastName profilePhoto');
+            .populate('senderId', 'firstName lastName photoUrl');
 
         // Déterminer le destinataire
         const recipientId = isClient ? reservation.workerId._id : reservation.userId._id;
@@ -168,13 +185,9 @@ router.post('/:reservationId', protect, async (req, res) => {
         const io = req.app.get('io');
         if (io) {
             try {
-                // Envoyer au room de la réservation
-                io.to(`reservation:${reservationId}`).emit('message:new', {
-                    message: populatedMessage,
-                });
-
-                // Aussi envoyer au destinataire spécifiquement
-                io.to(`user:${recipientId}`).emit('message:new', {
+                // Seulement aux deux parties actuelles (pas au room de la
+                // reservation, ou un deneigeur desiste pouvait rester)
+                io.to(`user:${recipientId}`).to(`user:${req.user.id}`).emit('message:new', {
                     message: populatedMessage,
                     reservationId,
                 });
@@ -209,6 +222,9 @@ router.post('/:reservationId', protect, async (req, res) => {
 router.get('/:reservationId/unread', protect, async (req, res) => {
     try {
         const { reservationId } = req.params;
+        if (!mongoose.isValidObjectId(reservationId)) {
+            return res.status(404).json({ success: false, message: 'Réservation non trouvée' });
+        }
 
         // Vérifier l'accès
         const reservation = await Reservation.findById(reservationId);
@@ -219,17 +235,15 @@ router.get('/:reservationId/unread', protect, async (req, res) => {
             });
         }
 
-        const isClient = reservation.userId.toString() === req.user.id;
-        const isWorker = reservation.workerId?.toString() === req.user.id;
-
-        if (!isClient && !isWorker) {
+        const access = accessOf(reservation, req.user.id);
+        if (!access.allowed) {
             return res.status(403).json({
                 success: false,
                 message: 'Accès non autorisé',
             });
         }
 
-        const unreadCount = await Message.countUnread(reservationId, req.user.id);
+        const unreadCount = await Message.countUnread(reservationId, req.user.id, access.since);
 
         res.status(200).json({
             success: true,
@@ -251,6 +265,9 @@ router.get('/:reservationId/unread', protect, async (req, res) => {
 router.patch('/:reservationId/read', protect, async (req, res) => {
     try {
         const { reservationId } = req.params;
+        if (!mongoose.isValidObjectId(reservationId)) {
+            return res.status(404).json({ success: false, message: 'Réservation non trouvée' });
+        }
 
         // Vérifier l'accès
         const reservation = await Reservation.findById(reservationId);
@@ -261,23 +278,21 @@ router.patch('/:reservationId/read', protect, async (req, res) => {
             });
         }
 
-        const isClient = reservation.userId.toString() === req.user.id;
-        const isWorker = reservation.workerId?.toString() === req.user.id;
-
-        if (!isClient && !isWorker) {
+        const access = accessOf(reservation, req.user.id);
+        if (!access.allowed) {
             return res.status(403).json({
                 success: false,
                 message: 'Accès non autorisé',
             });
         }
 
-        const result = await Message.markAsRead(reservationId, req.user.id);
+        const result = await Message.markAsRead(reservationId, req.user.id, access.since);
 
-        // Émettre l'événement de lecture
+        // Émettre l'événement de lecture (aux deux parties actuelles)
         const io = req.app.get('io');
         if (io) {
             try {
-                io.to(`reservation:${reservationId}`).emit('message:read', {
+                io.to(access.partyIds.map((id) => `user:${id}`)).emit('message:read', {
                     readerId: req.user.id,
                     reservationId,
                 });

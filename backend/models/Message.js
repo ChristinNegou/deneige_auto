@@ -71,17 +71,21 @@ messageSchema.index({ reservationId: 1, senderId: 1, isRead: 1 });
  * @returns {Promise<Array>} Messages triés du plus récent au plus ancien
  */
 messageSchema.statics.getConversation = async function(reservationId, options = {}) {
-    const { limit = 50, before = null } = options;
+    const { limit = 50, before = null, since = null } = options;
 
     const query = { reservationId };
-    if (before) {
-        query.createdAt = { $lt: before };
+    if (before || since) {
+        query.createdAt = {
+            ...(before && { $lt: before }),
+            // Deneigeur arrive apres un desistement : pas l'echange precedent
+            ...(since && { $gte: since }),
+        };
     }
 
     return this.find(query)
         .sort({ createdAt: -1 })
         .limit(limit)
-        .populate('senderId', 'firstName lastName profilePhoto')
+        .populate('senderId', 'firstName lastName photoUrl')
         .lean();
 };
 
@@ -91,12 +95,13 @@ messageSchema.statics.getConversation = async function(reservationId, options = 
  * @param {ObjectId} readerId - Identifiant du lecteur (messages de l'autre partie)
  * @returns {Promise<Object>} Résultat de la mise à jour
  */
-messageSchema.statics.markAsRead = async function(reservationId, readerId) {
+messageSchema.statics.markAsRead = async function(reservationId, readerId, since = null) {
     return this.updateMany(
         {
             reservationId,
             senderId: { $ne: readerId },
             isRead: false,
+            ...(since && { createdAt: { $gte: since } }),
         },
         {
             isRead: true,
@@ -111,11 +116,12 @@ messageSchema.statics.markAsRead = async function(reservationId, readerId) {
  * @param {ObjectId} userId - Identifiant de l'utilisateur qui lit
  * @returns {Promise<number>} Nombre de messages non lus
  */
-messageSchema.statics.countUnread = async function(reservationId, userId) {
+messageSchema.statics.countUnread = async function(reservationId, userId, since = null) {
     return this.countDocuments({
         reservationId,
         senderId: { $ne: userId },
         isRead: false,
+        ...(since && { createdAt: { $gte: since } }),
     });
 };
 
