@@ -42,6 +42,15 @@ exports.protect = async (req, res, next) => {
             });
         }
 
+        // Mot de passe change depuis l'ouverture de cette session
+        if (req.user.passwordChangedAt && decoded.iat * 1000 < req.user.passwordChangedAt.getTime()) {
+            return res.status(401).json({
+                success: false,
+                code: 'PASSWORD_CHANGED',
+                message: 'Votre mot de passe a été changé. Reconnectez-vous.',
+            });
+        }
+
         // Vérifier si l'utilisateur est suspendu (levee a sa date de fin)
         await clearExpiredSuspension(req.user);
         if (req.user.isSuspended) {

@@ -64,11 +64,25 @@ const sendEmail = async (options) => {
 };
 
 // Template d'email pour la réinitialisation de mot de passe
+/**
+ * Adresse publique du serveur : la page /reset-password est servie par le
+ * serveur lui-meme (public/reset-password.html), comme les pages Stripe
+ * Connect (APP_URL). FRONTEND_URL reste accepte pour les anciennes configs.
+ * Sans adresse, on refuse d'envoyer un lien casse ("undefined/...").
+ */
+const resetBaseUrl = () => {
+    const base = (process.env.APP_URL || process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//.test(base)) {
+        console.error('[CRITICAL] APP_URL non configurée : impossible de créer le lien de réinitialisation');
+        throw new Error('APP_URL doit être configurée pour les liens de réinitialisation');
+    }
+    return base;
+};
+
 const sendPasswordResetEmail = async (user, resetToken) => {
     console.log('[*] Génération du template email pour:', user.email);
 
-    const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
-    console.log('[*] URL de réinitialisation:', resetUrl);
+    const resetUrl = `${resetBaseUrl()}/reset-password?token=${resetToken}`;
 
     const html = `
         <!DOCTYPE html>
@@ -154,7 +168,7 @@ const sendPasswordResetEmail = async (user, resetToken) => {
                     <div class="warning">
                         <p><strong>⚠️ Important :</strong></p>
                         <ul>
-                            <li>Ce lien expire dans <strong>10 minutes</strong></li>
+                            <li>Ce lien expire dans <strong>1 heure</strong></li>
                             <li>Si vous n'avez pas demandé cette réinitialisation, ignorez cet email</li>
                             <li>Votre mot de passe restera inchangé</li>
                         </ul>

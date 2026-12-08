@@ -4,6 +4,8 @@
  */
 
 const mongoose = require('mongoose');
+
+const RESET_TOKEN_MINUTES = 60;
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 
@@ -517,6 +519,8 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    // Dernier changement de mot de passe : les sessions ouvertes avant sont refusees
+    passwordChangedAt: Date,
     // Refresh token pour JWT
     refreshToken: {
         type: String,
@@ -599,8 +603,8 @@ userSchema.methods.getResetPasswordToken = function () {
         .update(resetToken)
         .digest('hex');
 
-    // Définir l'expiration du token (10 minutes)
-    this.resetPasswordExpire = Date.now() + 10 * 60 * 1000;
+    // Expiration du lien : 1 heure (un courriel peut arriver en retard)
+    this.resetPasswordExpire = Date.now() + RESET_TOKEN_MINUTES * 60 * 1000;
 
     // Réinitialiser le flag "utilisé" pour ce nouveau token
     this.resetTokenUsed = false;

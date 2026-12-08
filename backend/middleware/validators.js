@@ -139,9 +139,13 @@ const validateResetPassword = [
         .withMessage('Token de réinitialisation requis')
         .isHexadecimal()
         .withMessage('Token invalide'),
+    // Memes regles qu'a l'inscription
     body('password')
+        .isString()
         .isLength({ min: 6 })
-        .withMessage('Le mot de passe doit contenir au moins 6 caractères'),
+        .withMessage('Le mot de passe doit contenir au moins 6 caractères')
+        .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
+        .withMessage('Le mot de passe doit contenir au moins une majuscule, une minuscule et un chiffre'),
     handleValidationErrors,
 ];
 

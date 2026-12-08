@@ -29,7 +29,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   void _handleResetPassword() {
     final formState = _formKey.currentState;
     if (formState != null && formState.validate()) {
-      context.read<AuthBloc>().add(ForgotPasswordEvent(_emailController.text));
+      context
+          .read<AuthBloc>()
+          .add(ForgotPasswordEvent(_emailController.text.trim()));
     }
   }
 
@@ -131,12 +133,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 prefixIcon: Icons.email,
                                 keyboardType: TextInputType.emailAddress,
                                 validator: (value) {
-                                  if (value == null || value.isEmpty) {
+                                  final email = value?.trim() ?? '';
+                                  if (email.isEmpty) {
                                     return l10n.login_emailRequired;
                                   }
+                                  // Accepte aussi les adresses avec + (alias)
                                   if (!RegExp(
-                                          r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,}$')
-                                      .hasMatch(value)) {
+                                          r'^[\w.+-]+@([\w-]+\.)+[\w-]{2,}$')
+                                      .hasMatch(email)) {
                                     return l10n.login_emailInvalid;
                                   }
                                   return null;

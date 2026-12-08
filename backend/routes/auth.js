@@ -370,7 +370,8 @@ router.post('/forgot-password', forgotPasswordLimiter, validateForgotPassword, a
 
             return res.status(500).json({
                 success: false,
-                message: 'Erreur lors de l\'envoi de l\'email',
+                code: 'EMAIL_NOT_SENT',
+                message: 'Le courriel n’a pas pu être envoyé. Réessayez dans quelques minutes.',
             });
         }
     } catch (error) {
@@ -417,7 +418,8 @@ router.put('/reset-password/:resetToken', authLimiter, validateResetPassword, as
         if (!user) {
             return res.status(400).json({
                 success: false,
-                message: 'Token invalide, expiré ou déjà utilisé',
+                code: 'RESET_LINK_INVALID',
+                message: 'Ce lien est expiré ou a déjà servi. Demandez un nouveau lien depuis l’application.',
             });
         }
 
@@ -426,7 +428,15 @@ router.put('/reset-password/:resetToken', authLimiter, validateResetPassword, as
         user.resetPasswordToken = undefined;
         user.resetPasswordExpire = undefined;
         user.resetTokenUsed = true; // Marquer comme utilisé pour empêcher la réutilisation
+        // Ferme les sessions ouvertes ailleurs (quelqu'un a peut-etre le mot
+        // de passe) : jetons emis avant ce moment refuses, renouvellement coupe.
+        // Une seconde de marge : l'heure d'un jeton est arrondie a la seconde.
+        user.passwordChangedAt = new Date(Date.now() - 1000);
+        user.refreshToken = undefined;
+        user.refreshTokenExpire = undefined;
         await user.save();
+        // Connexions temps reel deja ouvertes : coupees aussi
+        req.app.get('io')?.in(`user:${user._id}`).disconnectSockets(true);
 
         // Générer un nouveau token JWT
         const token = generateToken(user._id, user.role);

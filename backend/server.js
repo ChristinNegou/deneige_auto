@@ -405,6 +405,10 @@ io.use(async (socket, next) => {
         if (!user) {
             return next(new Error('Utilisateur non trouvé'));
         }
+        // Mot de passe change depuis l'emission du jeton
+        if (user.passwordChangedAt && decoded.iat * 1000 < user.passwordChangedAt.getTime()) {
+            return next(new Error('Mot de passe changé'));
+        }
 
         socket.userId = user._id.toString();
         socket.userRole = user.role;
