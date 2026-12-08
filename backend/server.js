@@ -4,8 +4,12 @@
  * @module server
  */
 
-const express = require('express');
+// Variables d'environnement chargees AVANT tout autre module : certains
+// (Stripe dans les controleurs et services) lisent leur cle au chargement
 const dotenv = require('dotenv');
+dotenv.config();
+
+const express = require('express');
 const cors = require('cors');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -25,8 +29,7 @@ const { generalLimiter } = require('./middleware/rateLimiter');
 
 // --- Initialisation ---
 
-// Charger les variables d'environnement
-dotenv.config();
+// Variables d'environnement : chargees tout en haut du fichier
 
 // Valider les variables d'environnement AVANT de continuer
 const { validateEnv, checkProductionKeys } = require('./config/validateEnv');
