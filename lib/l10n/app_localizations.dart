@@ -1208,6 +1208,12 @@ abstract class AppLocalizations {
   /// **'Le travail a commencé : les {amount} payés ne sont pas remboursés.'**
   String cancel_refundNone(String amount);
 
+  /// No description provided for @cancel_workerLate.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le déneigeur n’est pas arrivé avant l’heure limite : aucuns frais ne sont retenus.'**
+  String get cancel_workerLate;
+
   /// No description provided for @cancel_notPaid.
   ///
   /// In fr, this message translates to:
@@ -4547,7 +4553,7 @@ abstract class AppLocalizations {
   /// No description provided for @faq_a8.
   ///
   /// In fr, this message translates to:
-  /// **'Oui. Le montant remboursé dépend de l\'avancement du travail :\n• Tant que le déneigeur n\'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement'**
+  /// **'Oui. Le montant remboursé dépend de l\'avancement du travail :\n• Tant que le déneigeur n\'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement\n• Déneigeur pas arrivé avant l\'heure limite (travail non commencé) : remboursement complet'**
   String get faq_a8;
 
   /// No description provided for @faq_q9.

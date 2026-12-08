@@ -618,6 +618,10 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get cancel_workerLate =>
+      'Le déneigeur n’est pas arrivé avant l’heure limite : aucuns frais ne sont retenus.';
+
+  @override
   String get cancel_notPaid =>
       'Aucun montant n’a été prélevé pour cette réservation.';
 
@@ -2445,7 +2449,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get faq_a8 =>
-      'Oui. Le montant remboursé dépend de l\'avancement du travail :\n• Tant que le déneigeur n\'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement';
+      'Oui. Le montant remboursé dépend de l\'avancement du travail :\n• Tant que le déneigeur n\'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement\n• Déneigeur pas arrivé avant l\'heure limite (travail non commencé) : remboursement complet';
 
   @override
   String get faq_q9 => 'Comment savoir quand le déneigeur arrive?';

@@ -19,6 +19,7 @@ const { recordPaidTip, payoutCancellationCompensation } = require('../services/p
 const { CANCELLATION_POLICY, RELIABILITY } = require('../config/constants');
 const { recordIncident, cancellationKind } = require('../services/workerReliabilityService');
 const { safeNotify } = require('../utils/errorHandler');
+const { alertRefundFailed } = require('../services/adminAlertService');
 
 // --- Liste et détails des réservations ---
 
@@ -76,6 +77,103 @@ router.get('/', protect, async (req, res) => {
             message: 'Erreur lors de la récupération des réservations',
         });
     }
+});
+
+// Routes a chemin fixe AVANT /:id : sinon Express prend "worker" ou
+// "client" pour un identifiant de reservation.
+/**
+ * GET /api/reservations/worker/cancellation-reasons
+ * Retourne la liste des raisons valables d'annulation pour les déneigeurs.
+ */
+router.get('/worker/cancellation-reasons', protect, (req, res) => {
+    const reasons = {
+        vehicle_breakdown: {
+            code: 'vehicle_breakdown',
+            label: 'Panne de véhicule',
+            description: 'Mon véhicule est en panne ou a un problème mécanique',
+        },
+        medical_emergency: {
+            code: 'medical_emergency',
+            label: 'Urgence médicale',
+            description: 'J\'ai une urgence médicale personnelle',
+        },
+        severe_weather: {
+            code: 'severe_weather',
+            label: 'Conditions météo dangereuses',
+            description: 'Les conditions météo rendent le trajet dangereux',
+        },
+        road_blocked: {
+            code: 'road_blocked',
+            label: 'Route bloquée',
+            description: 'La route vers le client est bloquée ou inaccessible',
+        },
+        family_emergency: {
+            code: 'family_emergency',
+            label: 'Urgence familiale',
+            description: 'J\'ai une urgence familiale',
+        },
+        equipment_failure: {
+            code: 'equipment_failure',
+            label: 'Équipement défaillant',
+            description: 'Mon équipement de déneigement est défaillant',
+        },
+        other: {
+            code: 'other',
+            label: 'Autre raison',
+            description: 'Autre raison (nécessite une description)',
+            requiresDescription: true,
+        },
+    };
+
+    res.json({
+        success: true,
+        reasons,
+        policy: {
+            // Points de fiabilite sur 30 jours glissants
+            warningThreshold: RELIABILITY.WARNING_POINTS,
+            suspensionThreshold: RELIABILITY.SUSPENSION_POINTS,
+            suspensionDays: RELIABILITY.SUSPENSION_DAYS,
+            windowDays: RELIABILITY.WINDOW_DAYS,
+            points: RELIABILITY.POINTS,
+            note: 'Chaque travail accepté puis annulé compte : 1 point avant d’être en route, 2 points ensuite, 3 points s’il n’est jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).',
+        },
+    });
+});
+
+/**
+ * GET /api/reservations/client/cancellation-policy
+ * Retourne la politique d'annulation et les pénalités par statut.
+ */
+router.get('/client/cancellation-policy', protect, (req, res) => {
+    res.json({
+        success: true,
+        policy: {
+            pending: {
+                status: 'pending',
+                label: 'En attente',
+                feePercent: 0,
+                description: 'Remboursement complet - Aucun déneigeur assigné',
+            },
+            assigned: {
+                status: 'assigned',
+                label: 'Assignée',
+                feePercent: 0,
+                description: 'Remboursement complet - Déneigeur pas encore en route',
+            },
+            enRoute: {
+                status: 'enRoute',
+                label: 'En route',
+                feePercent: CANCELLATION_POLICY.EN_ROUTE_FEE_PERCENT,
+                description: `Frais de ${CANCELLATION_POLICY.EN_ROUTE_FEE_PERCENT}% - Le déneigeur est en route vers vous (gratuit s'il n'est pas arrivé avant l'heure limite)`,
+            },
+            inProgress: {
+                status: 'inProgress',
+                label: 'En cours',
+                feePercent: CANCELLATION_POLICY.IN_PROGRESS_FEE_PERCENT,
+                description: `Frais de ${CANCELLATION_POLICY.IN_PROGRESS_FEE_PERCENT}% - Le travail a déjà commencé`,
+            },
+        },
+    });
 });
 
 /**
@@ -750,6 +848,7 @@ router.patch('/:id/cancel-by-worker', protect, async (req, res) => {
                 console.error('❌ Remboursement après annulation du déneigeur:', refundError.message);
                 // L'admin le relance depuis le site (statut "Remboursement à refaire")
                 updated.paymentStatus = 'pending_refund';
+                await alertRefundFailed(updated, updated.totalPrice, refundError);
             }
             await updated.save();
         }
@@ -838,8 +937,17 @@ const cancelByClient = async (req, res) => {
         const total = reservation.totalPrice || 0;
         const round2 = (n) => Math.round(n * 100) / 100;
 
+        // Heure limite passee sans que le travail ait commence : le deneigeur
+        // est en retard. Meme issue que l'expiration automatique (gratuit,
+        // remboursement complet, points au deneigeur) : le client qui annule
+        // n'est pas moins bien traite que celui qui attend.
+        const now = new Date();
+        const workerLate = ['assigned', 'enRoute'].includes(previousStatus)
+            && Boolean(reservation.workerId)
+            && reservation.deadlineTime && new Date(reservation.deadlineTime) <= now;
+
         // Frais selon l'avancement (rien n'est preleve si la reservation n'a pas ete payee)
-        const feePercent = {
+        const feePercent = workerLate ? 0 : {
             pending: 0,
             assigned: 0,
             enRoute: CANCELLATION_POLICY.EN_ROUTE_FEE_PERCENT,
@@ -855,7 +963,11 @@ const cancelByClient = async (req, res) => {
         const refundAmount = isPaid ? round2(total - cancellationFeeAmount) : 0;
 
         let message;
-        if (previousStatus === 'enRoute') {
+        if (workerLate) {
+            message = isPaid
+                ? 'Réservation annulée. Le déneigeur n’est pas arrivé avant l’heure limite : remboursement complet.'
+                : 'Réservation annulée.';
+        } else if (previousStatus === 'enRoute') {
             message = `Réservation annulée. Le déneigeur était en route, vous êtes facturé ${feePercent}% (${cancellationFeeAmount.toFixed(2)}$).`;
         } else if (previousStatus === 'inProgress') {
             message = `Réservation annulée. Le travail avait commencé, vous êtes facturé ${feePercent}% (${cancellationFeeAmount.toFixed(2)}$).`;
@@ -865,7 +977,6 @@ const cancelByClient = async (req, res) => {
 
         // Annulation conditionnelle : si un deneigeur accepte ou avance au
         // meme moment, on ne facture pas sur un etat perime.
-        const now = new Date();
         const cancelled = await Reservation.findOneAndUpdate(
             { _id: reservation._id, userId: req.user.id, status: previousStatus },
             {
@@ -873,7 +984,9 @@ const cancelByClient = async (req, res) => {
                     status: 'cancelled',
                     cancelledAt: now,
                     cancelledBy: 'client',
-                    cancelReason: reason || 'Annulée par le client',
+                    cancelReason: workerLate
+                        ? 'Annulée par le client : déneigeur pas arrivé avant l’heure limite'
+                        : (reason || 'Annulée par le client'),
                     cancellationFee: {
                         amount: cancellationFeeAmount,
                         percentage: feePercent,
@@ -914,6 +1027,7 @@ const cancelByClient = async (req, res) => {
                 // Reste "pending_refund" : l'admin le relance depuis le site
                 console.error('❌ Erreur remboursement Stripe:', stripeError.message);
                 message = `${message} Le remboursement de ${refundAmount.toFixed(2)}$ est en cours de traitement.`;
+                await alertRefundFailed(cancelled, refundAmount, stripeError);
             }
             await cancelled.save();
         }
@@ -936,6 +1050,16 @@ const cancelByClient = async (req, res) => {
             console.log(`💰 Compensation annulation ${cancelled._id}: ${compensation.status}`);
         }
 
+        // Deneigeur pas arrive avant l'heure limite : memes points qu'un
+        // travail expire (3), comme si le client avait attendu l'expiration
+        if (workerLate && workerId) {
+            await recordIncident(workerId, {
+                kind: 'expired',
+                reservationId: cancelled._id,
+                reason: 'Pas arrivé avant l’heure limite (annulé par le client)',
+            }).catch((err) => console.error('⚠️ Points de fiabilité non comptés:', err.message));
+        }
+
         // Les notifications ne doivent jamais faire echouer une annulation
         // deja enregistree (et deja remboursee)
         if (workerId) {
@@ -943,9 +1067,11 @@ const cancelByClient = async (req, res) => {
                 userId: workerId,
                 type: 'reservationCancelled',
                 title: '❌ Réservation annulée par le client',
-                message: workerCompensation > 0
-                    ? `Le client a annulé. Vous recevrez ${workerCompensation.toFixed(2)}$ de compensation.`
-                    : 'Le client a annulé la réservation.',
+                message: workerLate
+                    ? `Le client a annulé : vous n’étiez pas arrivé avant l’heure limite. Il sera remboursé en entier et ${RELIABILITY.POINTS.expired} points de fiabilité sont comptés.`
+                    : workerCompensation > 0
+                        ? `Le client a annulé. Vous recevrez ${workerCompensation.toFixed(2)}$ de compensation.`
+                        : 'Le client a annulé la réservation.',
                 priority: 'high',
                 reservationId: cancelled._id,
                 metadata: {
@@ -1005,101 +1131,6 @@ const cancelByClient = async (req, res) => {
 router.patch('/:id/cancel-by-client', protect, cancelByClient);
 // Ancienne route d'annulation (anciennes versions de l'app) : memes regles
 router.delete('/:id', protect, cancelByClient);
-
-/**
- * GET /api/reservations/worker/cancellation-reasons
- * Retourne la liste des raisons valables d'annulation pour les déneigeurs.
- */
-router.get('/worker/cancellation-reasons', protect, (req, res) => {
-    const reasons = {
-        vehicle_breakdown: {
-            code: 'vehicle_breakdown',
-            label: 'Panne de véhicule',
-            description: 'Mon véhicule est en panne ou a un problème mécanique',
-        },
-        medical_emergency: {
-            code: 'medical_emergency',
-            label: 'Urgence médicale',
-            description: 'J\'ai une urgence médicale personnelle',
-        },
-        severe_weather: {
-            code: 'severe_weather',
-            label: 'Conditions météo dangereuses',
-            description: 'Les conditions météo rendent le trajet dangereux',
-        },
-        road_blocked: {
-            code: 'road_blocked',
-            label: 'Route bloquée',
-            description: 'La route vers le client est bloquée ou inaccessible',
-        },
-        family_emergency: {
-            code: 'family_emergency',
-            label: 'Urgence familiale',
-            description: 'J\'ai une urgence familiale',
-        },
-        equipment_failure: {
-            code: 'equipment_failure',
-            label: 'Équipement défaillant',
-            description: 'Mon équipement de déneigement est défaillant',
-        },
-        other: {
-            code: 'other',
-            label: 'Autre raison',
-            description: 'Autre raison (nécessite une description)',
-            requiresDescription: true,
-        },
-    };
-
-    res.json({
-        success: true,
-        reasons,
-        policy: {
-            // Points de fiabilite sur 30 jours glissants
-            warningThreshold: RELIABILITY.WARNING_POINTS,
-            suspensionThreshold: RELIABILITY.SUSPENSION_POINTS,
-            suspensionDays: RELIABILITY.SUSPENSION_DAYS,
-            windowDays: RELIABILITY.WINDOW_DAYS,
-            points: RELIABILITY.POINTS,
-            note: 'Chaque travail accepté puis annulé compte : 1 point avant d’être en route, 2 points ensuite, 3 points s’il n’est jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).',
-        },
-    });
-});
-
-/**
- * GET /api/reservations/client/cancellation-policy
- * Retourne la politique d'annulation et les pénalités par statut.
- */
-router.get('/client/cancellation-policy', protect, (req, res) => {
-    res.json({
-        success: true,
-        policy: {
-            pending: {
-                status: 'pending',
-                label: 'En attente',
-                feePercent: 0,
-                description: 'Remboursement complet - Aucun déneigeur assigné',
-            },
-            assigned: {
-                status: 'assigned',
-                label: 'Assignée',
-                feePercent: 0,
-                description: 'Remboursement complet - Déneigeur pas encore en route',
-            },
-            enRoute: {
-                status: 'enRoute',
-                label: 'En route',
-                feePercent: CANCELLATION_POLICY.EN_ROUTE_FEE_PERCENT,
-                description: `Frais de ${CANCELLATION_POLICY.EN_ROUTE_FEE_PERCENT}% - Le déneigeur est en route vers vous`,
-            },
-            inProgress: {
-                status: 'inProgress',
-                label: 'En cours',
-                feePercent: CANCELLATION_POLICY.IN_PROGRESS_FEE_PERCENT,
-                description: `Frais de ${CANCELLATION_POLICY.IN_PROGRESS_FEE_PERCENT}% - Le travail a déjà commencé`,
-            },
-        },
-    });
-});
 
 // --- Système de notation ---
 

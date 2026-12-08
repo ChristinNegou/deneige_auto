@@ -11,6 +11,7 @@ const { sendPushNotification } = require('./firebaseService');
 const { alertUnassignedReservations } = require('./dispatchService');
 const { recordIncident } = require('./workerReliabilityService');
 const { RELIABILITY } = require('../config/constants');
+const { alertAdmins, alertRefundFailed } = require('./adminAlertService');
 
 // --- Configuration ---
 
@@ -158,7 +159,8 @@ async function cancelExpiredJob(reservation, options = {}) {
                 console.log(`   ✅ Remboursement Stripe effectué pour ${reservation._id}`);
             } catch (refundError) {
                 console.error(`   ⚠️ Erreur remboursement Stripe pour ${reservation._id}:`, refundError.message);
-                // Le statut reste 'pending_refund' pour traitement manuel
+                // Le statut reste 'pending_refund' : un admin le refait
+                await alertRefundFailed(reservation, reservation.totalPrice, refundError);
             }
         }
 
@@ -239,15 +241,11 @@ async function flagOverdueInProgressJob(reservation, minutesOverdue) {
         }).catch((err) => console.error('   ⚠️ Rappel deneigeur non envoye:', err.message));
     }
 
-    const admins = await User.find({ role: 'admin' }).select('_id').lean();
-    await Promise.all(admins.map((admin) => Notification.createNotification({
-        userId: admin._id,
-        type: 'systemNotification',
-        title: 'Déneigement en cours non terminé',
-        message: `La réservation #${ref} (${workerName}) est en cours depuis l'heure limite (+${minutesOverdue} min). À vérifier : terminer ou rembourser.`,
-        reservationId: reservation._id,
-        priority: 'high',
-    }).catch((err) => console.error('   ⚠️ Alerte admin non envoyee:', err.message))));
+    await alertAdmins(
+        'Déneigement en cours non terminé',
+        `La réservation #${ref} (${workerName}) est en cours depuis l'heure limite (+${minutesOverdue} min). À vérifier : terminer ou rembourser.`,
+        { reservationId: reservation._id },
+    );
 
     console.log(`   🚩 Job ${reservation._id} en cours apres l'heure limite : signale (pas annule)`);
     return { action: 'flagged', minutesOverdue, reservationId: reservation._id };
@@ -287,17 +285,34 @@ async function notifyClientJobExpired(reservation) {
         const why = reservation.workerId
             ? 'le déneigeur n\'a pas pu compléter le travail dans le délai prévu'
             : 'aucun déneigeur n\'a accepté votre demande avant l\'heure limite';
-        const refundAmount = reservation.totalPrice ? reservation.totalPrice.toFixed(2) : '';
+        const amount = `${(reservation.totalPrice || 0).toFixed(2)}$`;
+        // Ce qui est vraiment arrive a son argent (rembourse, en cours, rien preleve)
+        const money = {
+            refunded: {
+                title: '😔 Réservation annulée - Remboursée',
+                text: ` ${amount} vous sont remboursés en entier : ils apparaîtront sur votre carte sous 5 à 10 jours ouvrables.`,
+                push: `Votre réservation pour ${vehicleName} est annulée et remboursée en entier.`,
+            },
+            pending_refund: {
+                title: '😔 Réservation annulée - Remboursement en cours',
+                text: ` Votre remboursement complet de ${amount} est en cours de traitement : nous vous préviendrons dès qu'il sera envoyé sur votre carte.`,
+                push: `Votre réservation pour ${vehicleName} est annulée. Votre remboursement complet est en cours.`,
+            },
+        }[reservation.paymentStatus] || {
+            title: '😔 Réservation annulée',
+            text: ' Aucun montant ne vous a été prélevé.',
+            push: `Votre réservation pour ${vehicleName} est annulée.`,
+        };
 
         const notification = await Notification.create({
             userId: client._id,
             type: 'reservationUpdate',
-            title: '😔 Réservation annulée - Remboursement prévu',
-            message: `Nous sommes désolés, votre réservation pour ${vehicleName} a dû être annulée car ${why}.${refundAmount ? ` Un remboursement de ${refundAmount}$ sera automatiquement crédité sur votre carte sous 5-10 jours ouvrables.` : ' Vous serez remboursé intégralement.'} Nous nous excusons pour ce désagrément.`,
+            title: money.title,
+            message: `Nous sommes désolés, votre réservation pour ${vehicleName} a dû être annulée car ${why}.${money.text} Nous nous excusons pour ce désagrément.`,
             metadata: {
                 reservationId: reservation._id,
                 reason: 'expired',
-                refundAmount: reservation.totalPrice,
+                refundAmount: reservation.paymentStatus === 'refunded' ? reservation.totalPrice : 0,
             },
         });
 
@@ -306,7 +321,7 @@ async function notifyClientJobExpired(reservation) {
             await sendPushNotification(
                 client.fcmToken,
                 '😔 Réservation annulée',
-                `Votre réservation pour ${vehicleName} a été annulée. Un remboursement sera effectué automatiquement.`,
+                money.push,
                 { reservationId: reservation._id.toString(), type: 'reservation_expired' }
             );
         }
@@ -335,7 +350,7 @@ async function notifyWorkerJobExpired(reservation) {
             userId: worker._id,
             type: 'systemNotification',
             title: '⚠️ Job annulé - Délai dépassé',
-            message: `Le job pour ${vehicleName} de ${clientName} (réf: #${reservation._id.toString().slice(-6)}) a été annulé car il n'a pas été fait avant l'heure limite. Le client est remboursé et ${RELIABILITY.POINTS.expired} points de fiabilité sont comptés (à ${RELIABILITY.SUSPENSION_POINTS} points sur ${RELIABILITY.WINDOW_DAYS} jours, suspension de ${RELIABILITY.SUSPENSION_DAYS} jours).`,
+            message: `Le job pour ${vehicleName} de ${clientName} (réf: #${reservation._id.toString().slice(-6)}) a été annulé car il n'a pas été fait avant l'heure limite. ${RELIABILITY.POINTS.expired} points de fiabilité sont comptés (à ${RELIABILITY.SUSPENSION_POINTS} points sur ${RELIABILITY.WINDOW_DAYS} jours, suspension de ${RELIABILITY.SUSPENSION_DAYS} jours).`,
             metadata: {
                 reservationId: reservation._id,
                 reason: 'expired',

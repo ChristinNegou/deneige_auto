@@ -609,6 +609,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get cancel_workerLate =>
+      'The snow worker did not arrive before the deadline: no fee is kept.';
+
+  @override
   String get cancel_notPaid => 'Nothing was charged for this reservation.';
 
   @override
@@ -2408,7 +2412,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faq_a8 =>
-      'Yes. The refund depends on how far the work has progressed:\n• Before the snow remover is on the way: full refund\n• Snow remover on the way: 50% refund\n• Work started: no refund';
+      'Yes. The refund depends on how far the work has progressed:\n• Before the snow remover is on the way: full refund\n• Snow remover on the way: 50% refund\n• Work started: no refund\n• Snow remover not there by the deadline (work not started): full refund';
 
   @override
   String get faq_q9 => 'How do I know when the snow worker arrives?';
