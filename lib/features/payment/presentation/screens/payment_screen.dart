@@ -66,10 +66,26 @@ class _PaymentScreenState extends State<PaymentScreen> {
   /// Paiement accepte : sert a renvoyer la reservation sans repayer.
   String? _paidIntentId;
 
+  /// Cartes de l'ecran. Garde ici (et non cree dans build) pour pouvoir le
+  /// recharger apres l'ajout d'une carte : le context de ce State est
+  /// au-dessus du BlocProvider, context.read n'y trouvait pas le bloc.
+  late final PaymentMethodsBloc _methodsBloc;
+
+  /// Cartes connues avant l'ajout d'une carte : la nouvelle (absente de
+  /// cette liste) est choisie au rechargement.
+  Set<String?>? _idsBeforeNewCard;
+
   @override
   void initState() {
     super.initState();
     _paymentService = PaymentService(dio: sl<DioClient>().dio);
+    _methodsBloc = sl<PaymentMethodsBloc>()..add(LoadPaymentMethods());
+  }
+
+  @override
+  void dispose() {
+    _methodsBloc.close();
+    super.dispose();
   }
 
   bool get _busy => _phase == _Phase.paying || _phase == _Phase.confirming;
@@ -78,8 +94,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return BlocProvider(
-      create: (_) => sl<PaymentMethodsBloc>()..add(LoadPaymentMethods()),
+    return BlocProvider.value(
+      value: _methodsBloc,
       child: PopScope(
         // On ne quitte pas pendant que la banque ou le serveur repond
         canPop: !_busy,
@@ -121,8 +137,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
   /// Carte par defaut (ou premiere valide) preselectionnee ; jamais une
   /// carte expiree, qui serait refusee a coup sur.
   void _autoSelect(PaymentMethodsState state) {
-    if (_selectedPaymentMethod != null || _useNewCard) return;
     final usable = state.methods.where((m) => !m.isExpired).toList();
+    final before = _idsBeforeNewCard;
+    if (before != null && !state.isLoading) {
+      final added = usable
+          .where((m) => !before.contains(m.stripePaymentMethodId))
+          .toList();
+      if (added.isNotEmpty) {
+        _idsBeforeNewCard = null;
+        setState(() {
+          _useNewCard = false;
+          _selectedPaymentMethod = added.first;
+        });
+        return;
+      }
+    }
+    if (_selectedPaymentMethod != null || _useNewCard) return;
     if (usable.isEmpty) return;
     final preferred = state.defaultMethod;
     setState(() {
@@ -385,12 +415,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
         final result =
             await Navigator.pushNamed(context, AppRoutes.addPaymentMethod);
         if (result == true && mounted) {
-          // La nouvelle carte devient le choix par defaut au rechargement
+          // Recharger les cartes et choisir celle qui vient d'etre ajoutee
           setState(() {
-            _selectedPaymentMethod = null;
+            _idsBeforeNewCard = _methodsBloc.state.methods
+                .map((m) => m.stripePaymentMethodId)
+                .toSet();
             _declined = false;
           });
-          context.read<PaymentMethodsBloc>().add(LoadPaymentMethods());
+          _methodsBloc.add(LoadPaymentMethods());
         }
       },
       leading: Container(
