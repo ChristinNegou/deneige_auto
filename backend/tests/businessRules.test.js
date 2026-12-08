@@ -21,6 +21,7 @@ const createApp = () => {
   app.use('/api/workers', require('../routes/workers'));
   app.use('/api/reservations', require('../routes/reservations'));
   app.use('/api/admin', require('../routes/admin'));
+  app.use('/api/payments', require('../routes/payments'));
   return app;
 };
 
@@ -116,6 +117,42 @@ describe('Règles métier : cas limites', () => {
       expect(stripe.transfers.create).toHaveBeenCalledTimes(1);
       expect(stripe.transfers.create.mock.calls[0][0].amount).toBe(1500);
       expect((await Reservation.findById(job._id)).payout.status).toBe('paid');
+    });
+  });
+
+  describe('versements en attente vus par le déneigeur', () => {
+    it('montre la compensation en attente, pas ce qui est déjà versé ou repris', async () => {
+      const base = { workerId: worker._id, paymentIntentId: null, totalPrice: 40 };
+      const compensation = await createTestReservation(client._id, vehicle._id, {
+        ...base,
+        status: 'cancelled',
+        paymentStatus: 'partially_refunded',
+        cancellationFee: { amount: 20, percentage: 50, charged: true },
+        payout: { status: 'pending_account', workerAmount: 15 },
+      });
+      const jobDue = await createTestReservation(client._id, vehicle._id, {
+        ...base,
+        status: 'completed',
+        paymentStatus: 'paid',
+        payout: { status: 'pending_account' },
+      });
+      await createTestReservation(client._id, vehicle._id, {
+        ...base, status: 'completed', paymentStatus: 'paid', payout: { status: 'paid', workerAmount: 30 },
+      });
+      await createTestReservation(client._id, vehicle._id, {
+        ...base, status: 'completed', paymentStatus: 'paid', payout: { status: 'reversed', workerAmount: 30 },
+      });
+      // Annulee sans frais : rien n'est du
+      await createTestReservation(client._id, vehicle._id, {
+        ...base, status: 'cancelled', paymentStatus: 'refunded', payout: { status: 'pending' },
+      });
+
+      const res = await request(app).get('/api/payments/payouts/pending').set(auth(worker));
+      expect(res.status).toBe(200);
+      expect(res.body.count).toBe(2);
+      const byId = Object.fromEntries(res.body.pendingPayouts.map((p) => [String(p.reservationId), p]));
+      expect(byId[compensation._id]).toMatchObject({ type: 'cancellation_compensation', expectedAmount: 15 });
+      expect(byId[jobDue._id]).toMatchObject({ type: 'job', expectedAmount: 30 });
     });
   });
 
