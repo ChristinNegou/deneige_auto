@@ -5275,6 +5275,26 @@ class AppLocalizationsFr extends AppLocalizations {
   String get paymentsW_reversed => 'Annulé';
 
   @override
+  String get paymentsW_upcoming => 'Versements à venir';
+
+  @override
+  String get paymentsW_upcomingJob => 'Déneigement';
+
+  @override
+  String get paymentsW_upcomingCompensation => 'Compensation d\'annulation';
+
+  @override
+  String get paymentsW_waitingAccount =>
+      'Versé dès que vos paiements sont configurés';
+
+  @override
+  String get paymentsW_waitingHeld =>
+      'Bloqué pendant une contestation du client';
+
+  @override
+  String get paymentsW_waitingPayout => 'En attente de versement';
+
+  @override
   String get paymentsW_loadError =>
       'Impossible de charger vos paiements. Vérifiez votre connexion et réessayez.';
 

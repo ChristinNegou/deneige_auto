@@ -5200,6 +5200,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paymentsW_reversed => 'Reversed';
 
   @override
+  String get paymentsW_upcoming => 'Upcoming payouts';
+
+  @override
+  String get paymentsW_upcomingJob => 'Snow removal';
+
+  @override
+  String get paymentsW_upcomingCompensation => 'Cancellation compensation';
+
+  @override
+  String get paymentsW_waitingAccount => 'Paid once your payments are set up';
+
+  @override
+  String get paymentsW_waitingHeld => 'On hold during a client dispute';
+
+  @override
+  String get paymentsW_waitingPayout => 'Awaiting payout';
+
+  @override
   String get paymentsW_loadError =>
       'Couldn\'t load your payments. Check your connection and try again.';
 

@@ -9446,6 +9446,42 @@ abstract class AppLocalizations {
   /// **'Annulé'**
   String get paymentsW_reversed;
 
+  /// No description provided for @paymentsW_upcoming.
+  ///
+  /// In fr, this message translates to:
+  /// **'Versements à venir'**
+  String get paymentsW_upcoming;
+
+  /// No description provided for @paymentsW_upcomingJob.
+  ///
+  /// In fr, this message translates to:
+  /// **'Déneigement'**
+  String get paymentsW_upcomingJob;
+
+  /// No description provided for @paymentsW_upcomingCompensation.
+  ///
+  /// In fr, this message translates to:
+  /// **'Compensation d\'annulation'**
+  String get paymentsW_upcomingCompensation;
+
+  /// No description provided for @paymentsW_waitingAccount.
+  ///
+  /// In fr, this message translates to:
+  /// **'Versé dès que vos paiements sont configurés'**
+  String get paymentsW_waitingAccount;
+
+  /// No description provided for @paymentsW_waitingHeld.
+  ///
+  /// In fr, this message translates to:
+  /// **'Bloqué pendant une contestation du client'**
+  String get paymentsW_waitingHeld;
+
+  /// No description provided for @paymentsW_waitingPayout.
+  ///
+  /// In fr, this message translates to:
+  /// **'En attente de versement'**
+  String get paymentsW_waitingPayout;
+
   /// No description provided for @paymentsW_loadError.
   ///
   /// In fr, this message translates to:
