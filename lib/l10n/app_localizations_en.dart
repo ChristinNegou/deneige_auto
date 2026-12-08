@@ -5335,4 +5335,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String tip_paidPending(String amount) {
     return '$amount tip paid: it will reach the snow worker shortly.';
   }
+
+  @override
+  String get edit_optionsLocked =>
+      'Options are part of the price you paid and can’t be changed. To add or remove one, cancel this reservation (free until a snow worker accepts it) and create a new one.';
+
+  @override
+  String get edit_sameCategoryVehicles =>
+      'Only your vehicles in the same category (same price) are listed.';
 }

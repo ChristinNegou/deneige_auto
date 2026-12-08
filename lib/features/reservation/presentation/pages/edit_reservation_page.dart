@@ -9,6 +9,7 @@ import '../../domain/entities/parking_spot.dart';
 import '../../domain/entities/reservation.dart';
 import '../../domain/entities/vehicle.dart';
 import '../widgets/address_autocomplete_field.dart';
+import '../widgets/service_option_info.dart';
 import '../bloc/edit_reservation_bloc.dart';
 
 class EditReservationPage extends StatelessWidget {
@@ -229,6 +230,8 @@ class _EditReservationViewState extends State<EditReservationView> {
         initialValue: _getValidVehicleValue(state),
         decoration: InputDecoration(
           labelText: l10n.reservation_selectVehicle,
+          helperText: l10n.edit_sameCategoryVehicles,
+          helperMaxLines: 2,
           prefixIcon: const Icon(Icons.directions_car_filled_outlined),
         ),
         borderRadius: BorderRadius.circular(AppTheme.radiusMD),
@@ -391,69 +394,55 @@ class _EditReservationViewState extends State<EditReservationView> {
     }
   }
 
+  /// Options payees : affichees en lecture seule. Elles font partie du prix
+  /// paye, que le serveur ne laisse pas changer a la modification.
   Widget _buildServiceOptionsSection(
       BuildContext context, EditReservationState state) {
     final l10n = AppLocalizations.of(context)!;
-    final options = [
-      (
-        ServiceOption.windowScraping,
-        l10n.reservation_windowScraping,
-        l10n.service_windowScraping5,
-      ),
-      (
-        ServiceOption.doorDeicing,
-        l10n.reservation_doorDeicing,
-        l10n.service_doorDeicing3,
-      ),
-      (
-        ServiceOption.wheelClearance,
-        l10n.reservation_wheelClearing,
-        l10n.service_wheelClearing4,
-      ),
-    ];
+    final options = state.originalReservation?.serviceOptions ?? const [];
 
     return _buildSection(
       l10n.reservation_serviceOptions,
-      GlassCard(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          children: [
-            for (var i = 0; i < options.length; i++) ...[
-              if (i > 0) const Divider(indent: 56),
-              _buildServiceOptionTile(
-                context,
-                state,
-                options[i].$1,
-                options[i].$2,
-                options[i].$3,
-              ),
-            ],
-          ],
-        ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GlassCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: SizedBox(
+              width: double.infinity,
+              child: options.isEmpty
+                  ? Text(l10n.step5_noOptions, style: AppTheme.labelLarge)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final option in options)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Icon(Icons.check_rounded,
+                                    size: 18, color: AppTheme.textSecondary),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    serviceOptionInfo(l10n, option).title,
+                                    style: AppTheme.labelLarge,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.edit_optionsLocked,
+            style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildServiceOptionTile(
-    BuildContext context,
-    EditReservationState state,
-    ServiceOption option,
-    String title,
-    String price,
-  ) {
-    final isSelected = state.selectedOptions.contains(option);
-
-    return CheckboxListTile(
-      value: isSelected,
-      onChanged: (_) {
-        context
-            .read<EditReservationBloc>()
-            .add(ToggleServiceOptionEdit(option));
-      },
-      title: Text(title, style: AppTheme.labelLarge),
-      subtitle: Text(price, style: AppTheme.bodySmall),
-      controlAffinity: ListTileControlAffinity.leading,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
     );
   }
 
@@ -557,8 +546,11 @@ class _EditReservationViewState extends State<EditReservationView> {
   List<Vehicle> _getAllVehicles(EditReservationState state) {
     final allVehicles = <Vehicle>[];
 
-    // Ajouter tous les véhicules disponibles
-    allVehicles.addAll(state.availableVehicles);
+    // Seulement les vehicules de la meme categorie de prix : un autre
+    // changerait le prix paye, ce que le serveur refuse
+    final paidFactor = state.originalReservation?.vehicle.type.priceFactor;
+    allVehicles.addAll(state.availableVehicles
+        .where((v) => paidFactor == null || v.type.priceFactor == paidFactor));
 
     // Ajouter le véhicule sélectionné s'il n'est pas déjà dans la liste
     if (state.selectedVehicle != null) {

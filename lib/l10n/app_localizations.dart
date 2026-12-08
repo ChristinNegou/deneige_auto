@@ -9691,6 +9691,18 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Pourboire de {amount} payé : il sera transmis au déneigeur sous peu.'**
   String tip_paidPending(String amount);
+
+  /// No description provided for @edit_optionsLocked.
+  ///
+  /// In fr, this message translates to:
+  /// **'Les options font partie du prix payé et ne peuvent pas être changées. Pour en ajouter ou en retirer, annulez cette réservation (c’est gratuit tant qu’aucun déneigeur ne l’a acceptée) puis créez-en une nouvelle.'**
+  String get edit_optionsLocked;
+
+  /// No description provided for @edit_sameCategoryVehicles.
+  ///
+  /// In fr, this message translates to:
+  /// **'Seuls vos véhicules de la même catégorie (même prix) sont proposés.'**
+  String get edit_sameCategoryVehicles;
 }
 
 class _AppLocalizationsDelegate

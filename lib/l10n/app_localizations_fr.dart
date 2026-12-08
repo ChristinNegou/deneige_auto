@@ -5411,4 +5411,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String tip_paidPending(String amount) {
     return 'Pourboire de $amount payé : il sera transmis au déneigeur sous peu.';
   }
+
+  @override
+  String get edit_optionsLocked =>
+      'Les options font partie du prix payé et ne peuvent pas être changées. Pour en ajouter ou en retirer, annulez cette réservation (c’est gratuit tant qu’aucun déneigeur ne l’a acceptée) puis créez-en une nouvelle.';
+
+  @override
+  String get edit_sameCategoryVehicles =>
+      'Seuls vos véhicules de la même catégorie (même prix) sont proposés.';
 }

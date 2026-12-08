@@ -609,7 +609,7 @@ router.put('/:id', protect, async (req, res) => {
         };
 
         if (vehicleId && String(vehicleId) !== String(reservation.vehicle?._id)) {
-            next.vehicle = await Vehicle.findOne({ _id: vehicleId, userId: req.user.id }).catch(() => null);
+            next.vehicle = await Vehicle.findOne({ _id: vehicleId, userId: req.user.id, isActive: { $ne: false } }).catch(() => null);
             if (!next.vehicle) {
                 return res.status(400).json({ success: false, code: 'VEHICLE_NOT_FOUND', message: 'Véhicule introuvable.' });
             }
@@ -661,16 +661,52 @@ router.put('/:id', protect, async (req, res) => {
             reservation.deadlineTime = new Date(departure.getTime() - READY_BEFORE_DEPARTURE_MINUTES * 60 * 1000);
         }
 
+        // Meme vehicule deja reserve autour de la (nouvelle) heure : refuse,
+        // comme a la creation
+        const vehicleChanged = String(next.vehicle._id) !== String(reservation.vehicle?._id);
+        if (vehicleChanged || departureTime) {
+            const departure = reservation.departureTime;
+            const overlap = await Reservation.exists({
+                _id: { $ne: reservation._id },
+                userId: req.user.id,
+                vehicle: next.vehicle._id,
+                status: { $nin: ['completed', 'cancelled'] },
+                departureTime: {
+                    $gt: new Date(departure.getTime() - DUPLICATE_WINDOW_HOURS * 3600 * 1000),
+                    $lt: new Date(departure.getTime() + DUPLICATE_WINDOW_HOURS * 3600 * 1000),
+                },
+            });
+            if (overlap) {
+                return res.status(409).json({
+                    success: false,
+                    code: 'VEHICLE_ALREADY_BOOKED',
+                    message: `Ce véhicule a déjà une réservation à moins de ${DUPLICATE_WINDOW_HOURS} heures de ce départ.`,
+                });
+            }
+        }
+
+        // Nouvelle adresse : coordonnees GPS valides
+        let locationChanged = false;
+        if (latitude !== undefined || longitude !== undefined) {
+            const lat = Number(latitude);
+            const lng = Number(longitude);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)
+                || lat < -90 || lat > 90 || lng < -180 || lng > 180
+                || (lat === 0 && lng === 0)) {
+                return res.status(400).json({ success: false, code: 'INVALID_LOCATION', message: 'Adresse invalide. Choisissez une adresse dans la liste.' });
+            }
+            const [oldLng, oldLat] = reservation.location?.coordinates || [];
+            locationChanged = lat !== oldLat || lng !== oldLng;
+            reservation.location = {
+                type: 'Point',
+                coordinates: [lng, lat],
+                address: (typeof address === 'string' && address.trim()) || reservation.location?.address || 'Adresse mise à jour',
+            };
+        }
+
         reservation.vehicle = next.vehicle._id;
         reservation.serviceOptions = next.serviceOptions;
         if (parkingUpdate) Object.assign(reservation, parkingUpdate);
-        if (latitude && longitude) {
-            reservation.location = {
-                type: 'Point',
-                coordinates: [parseFloat(longitude), parseFloat(latitude)],
-                address: address || reservation.location?.address || 'Adresse mise à jour',
-            };
-        }
 
         // save() (et non findOneAndUpdate) : l'equipement requis est recalcule.
         // Enregistre seulement si personne ne l'a acceptee entre-temps.
@@ -688,6 +724,13 @@ router.put('/:id', protect, async (req, res) => {
             throw saveError;
         }
         await reservation.populate(['vehicle', 'parkingSpot', 'workerId']);
+
+        // Nouvelle adresse ou heure : prevenir les deneigeurs proches qui ne
+        // l'ont pas encore vue (les autres l'ont deja dans leur liste)
+        if ((locationChanged || departureTime) && reservation.paymentStatus === 'paid') {
+            notifyNearbyWorkers(reservation).catch((err) =>
+                console.error('⚠️ Notification des déneigeurs échouée:', err.message));
+        }
 
         // ✅ Formater la réponse avec parkingSpot factice si place manuelle
         const responseReservation = reservation.toObject();

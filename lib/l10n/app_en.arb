@@ -72,18 +72,39 @@
   "register_acceptTerms": "Please accept the terms of service and privacy policy",
   "register_hasAccount": "Already have an account? ",
   "registerFlow_step": "{current}/{total}",
-  "@registerFlow_step": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
+  "@registerFlow_step": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "registerFlow_nameTitle": "What's your name?",
   "registerFlow_nameHelpClient": "This is the name your snow remover will see.",
   "registerFlow_nameHelpWorker": "This is the name your clients will see.",
   "registerFlow_nameTooShort": "First and last name need at least 2 letters.",
   "registerFlow_birthTitle": "What's your date of birth?",
   "registerFlow_birthHelp": "You must be at least {age} years old.",
-  "@registerFlow_birthHelp": {"placeholders": {"age": {"type": "int"}}},
+  "@registerFlow_birthHelp": {
+    "placeholders": {
+      "age": {
+        "type": "int"
+      }
+    }
+  },
   "registerFlow_birthHint": "DD/MM/YYYY",
   "registerFlow_birthInvalid": "This date doesn't exist. Use the DD/MM/YYYY format.",
   "registerFlow_birthTooYoung": "You must be at least {age} years old to create an account.",
-  "@registerFlow_birthTooYoung": {"placeholders": {"age": {"type": "int"}}},
+  "@registerFlow_birthTooYoung": {
+    "placeholders": {
+      "age": {
+        "type": "int"
+      }
+    }
+  },
   "registerFlow_emailTitle": "What's your email address?",
   "registerFlow_emailHelp": "You'll use it to sign in and recover your account.",
   "registerFlow_phoneTitle": "What's your phone number?",
@@ -186,11 +207,32 @@
   "reservation_cancelReservation": "Cancel reservation",
   "cancel_title": "Cancel this reservation?",
   "cancel_refundFull": "You will be fully refunded {amount}.",
-  "@cancel_refundFull": {"placeholders": {"amount": {"type": "String"}}},
+  "@cancel_refundFull": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "cancel_refundPartial": "The snow worker is on the way: {fee} is kept (50%). You will be refunded {refund}.",
-  "@cancel_refundPartial": {"placeholders": {"fee": {"type": "String"}, "refund": {"type": "String"}}},
+  "@cancel_refundPartial": {
+    "placeholders": {
+      "fee": {
+        "type": "String"
+      },
+      "refund": {
+        "type": "String"
+      }
+    }
+  },
   "cancel_refundNone": "The work has started: the {amount} paid is not refunded.",
-  "@cancel_refundNone": {"placeholders": {"amount": {"type": "String"}}},
+  "@cancel_refundNone": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "cancel_workerLate": "The snow worker did not arrive before the deadline: no fee is kept.",
   "cancel_notPaid": "Nothing was charged for this reservation.",
   "cancel_refundDelay": "The refund appears on your card within 5 to 10 business days.",
@@ -203,7 +245,13 @@
   "cancel_keep": "Keep my reservation",
   "cancel_done": "Reservation cancelled.",
   "cancel_doneRefund": "Reservation cancelled. Refund of {amount} on its way.",
-  "@cancel_doneRefund": {"placeholders": {"amount": {"type": "String"}}},
+  "@cancel_doneRefund": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "reservation_phoneUnavailable": "Phone number unavailable",
   "reservation_noShowReported": "Report sent",
   "reservation_reportNoShow": "Report a no-show",
@@ -447,34 +495,91 @@
   "dispute_resolved": "Resolved",
   "dispute_details": "Dispute details",
   "disputeD_openedOn": "Opened on {date}",
-  "@disputeD_openedOn": {"placeholders": {"date": {"type": "String"}}},
+  "@disputeD_openedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_yourTurn": "Your response is expected before {date}.",
-  "@disputeD_yourTurn": {"placeholders": {"date": {"type": "String"}}},
+  "@disputeD_yourTurn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_yourTurnLate": "The response deadline has passed: the team will decide without your side.",
   "disputeD_complaint": "The complaint",
   "disputeD_filedBy": "Reported by {name}",
-  "@disputeD_filedBy": {"placeholders": {"name": {"type": "String"}}},
+  "@disputeD_filedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_claimed": "Amount claimed: {amount}",
-  "@disputeD_claimed": {"placeholders": {"amount": {"type": "String"}}},
+  "@disputeD_claimed": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_response": "The response",
   "disputeD_waitingResponse": "Waiting for the other party’s response, at the latest on {date}.",
-  "@disputeD_waitingResponse": {"placeholders": {"date": {"type": "String"}}},
+  "@disputeD_waitingResponse": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_noResponse": "No response.",
   "disputeD_underReview": "Our team is reviewing both sides. You will be notified of the decision.",
   "disputeD_forYou": "In your favour",
   "disputeD_againstYou": "In the other party’s favour",
   "disputeD_refund": "Refund: {amount}",
-  "@disputeD_refund": {"placeholders": {"amount": {"type": "String"}}},
+  "@disputeD_refund": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "disputeR_intro": "Explain what you did. The team reads both sides before deciding.",
   "disputeR_deadline": "Send before {date}.",
-  "@disputeR_deadline": {"placeholders": {"date": {"type": "String"}}},
+  "@disputeR_deadline": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "disputeR_photosHelp": "Photos of the work done (windows, wheels, around the vehicle…). Up to {max}.",
-  "@disputeR_photosHelp": {"placeholders": {"max": {"type": "int"}}},
+  "@disputeR_photosHelp": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "disputeR_addPhoto": "Add a photo",
   "disputeR_sending": "Sending…",
   "disputeR_sent": "Response sent. You will be notified of the decision.",
   "disputeR_minChars": "At least {count} characters ({current}/{count})",
-  "@disputeR_minChars": {"placeholders": {"count": {"type": "int"}, "current": {"type": "int"}}},
+  "@disputeR_minChars": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "current": {
+        "type": "int"
+      }
+    }
+  },
   "dispute_decision": "Decision",
   "dispute_noResponse": "No response",
   "dispute_recommendedDecision": "Recommended decision",
@@ -574,14 +679,20 @@
   "worker_hiddenJobsEquipment": "{count, plural, =1{1 job nearby needs equipment you don't have: {equipment}} other{{count} jobs nearby need equipment you don't have: {equipment}}}",
   "@worker_hiddenJobsEquipment": {
     "placeholders": {
-      "count": {"type": "int"},
-      "equipment": {"type": "String"}
+      "count": {
+        "type": "int"
+      },
+      "equipment": {
+        "type": "String"
+      }
     }
   },
   "reservation_deadline": "Must be done by {time}",
   "@reservation_deadline": {
     "placeholders": {
-      "time": {"type": "String"}
+      "time": {
+        "type": "String"
+      }
     }
   },
   "reservation_stepVehicle": "Vehicle and spot",
@@ -592,8 +703,12 @@
   "reservation_stepCounter": "Step {current} of {total}",
   "@reservation_stepCounter": {
     "placeholders": {
-      "current": {"type": "int"},
-      "total": {"type": "int"}
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "clientHome_heroTitle": "Your car cleared before you leave.",
@@ -1087,7 +1202,13 @@
   "reservationSuccess_step3": "You receive a photo of the finished work.",
   "reservationSuccess_backToHome": "Back to home",
   "payment_forReservation": "Snow removal on {date}",
-  "@payment_forReservation": {"placeholders": {"date": {"type": "String"}}},
+  "@payment_forReservation": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "payment_processing": "Processing payment…",
   "payment_confirmingReservation": "Confirming your reservation…",
   "payment_declinedTitle": "Payment declined",
@@ -1100,7 +1221,13 @@
   "payment_contactSupport": "Contact support",
   "payment_backToSummary": "Back to summary",
   "reservationSuccess_paid": "Payment of {amount} accepted.",
-  "@reservationSuccess_paid": {"placeholders": {"amount": {"type": "String"}}},
+  "@reservationSuccess_paid": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "reservationSuccess_viewReservation": "View my reservation",
   "reservationSuccess_departure": "Departure",
   "reservationSuccess_readyBy": "Ready before",
@@ -1139,14 +1266,32 @@
   "step3_otherDate": "Other date",
   "step3_timeHelp": "When you leave. Snow removal will be done before then.",
   "step3_readyBy": "Vehicle ready before {time}",
-  "@step3_readyBy": {"placeholders": {"time": {"type": "String"}}},
+  "@step3_readyBy": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "step3_tooSoon": "Pick a departure time at least {minutes} min from now.",
-  "@step3_tooSoon": {"placeholders": {"minutes": {"type": "int"}}},
+  "@step3_tooSoon": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "step4_additionalOptions": "Additional options",
   "step4_snowDepth": "Amount of snow",
   "step4_optionsHelp": "Optional. Clearing the vehicle is always included.",
   "step4_moreOptions": "More options ({count})",
-  "@step4_moreOptions": {"placeholders": {"count": {"type": "int"}}},
+  "@step4_moreOptions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "step4_fewerOptions": "Fewer options",
   "step4_snowHelp": "Optional. Helps the snow worker bring the right equipment.",
   "snow_unknown": "I don't know",
@@ -1621,37 +1766,36 @@
   "chat_yesterday": "Yesterday",
   "step1_freeLocationHint": "E.g.: In front of building A...",
   "step1_spotNumberHint": "E.g.: P32, A-15, 205...",
-
   "worker_greetingName": "Hello, {name}",
   "@worker_greetingName": {
     "placeholders": {
-      "name": { "type": "String" }
+      "name": {
+        "type": "String"
+      }
     }
   },
-
-
-
   "worker_activeCount": "{count} active",
   "@worker_activeCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "worker_jobCount": "{count} job{count, plural, =1{} other{s}}",
   "@worker_jobCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
-
   "worker_statusAvailable": "Available",
   "worker_statusAssigned": "Assigned",
   "worker_statusEnRoute": "En route",
   "worker_statusInProgress": "In progress",
   "worker_statusCompleted": "Completed",
   "worker_statusCancelled": "Cancelled",
-
-
   "worker_serviceWindows": "Windows",
   "worker_serviceDoors": "Doors",
   "worker_serviceWheels": "Wheels",
@@ -1660,7 +1804,6 @@
   "worker_serviceLights": "Lights",
   "worker_servicePerimeter": "Perimeter",
   "worker_serviceExhaustShort": "Exhaust",
-
   "worker_acceptLabel": "ACCEPT",
   "worker_passLabel": "PASS",
   "worker_accepting": "Accepting...",
@@ -1672,35 +1815,46 @@
   "worker_distanceAndTime": "{km} km • ~{min} min",
   "@worker_distanceAndTime": {
     "placeholders": {
-      "km": { "type": "String" },
-      "min": { "type": "String" }
+      "km": {
+        "type": "String"
+      },
+      "min": {
+        "type": "String"
+      }
     }
   },
   "worker_dateAtTime": "{date} at {time}",
   "@worker_dateAtTime": {
     "placeholders": {
-      "date": { "type": "String" },
-      "time": { "type": "String" }
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
     }
   },
-
   "worker_verificationOngoing": "Verification in progress",
   "worker_verificationOngoingSubtitle": "Your documents are being reviewed. You will be notified once the verification is complete.",
   "worker_verificationRejectedSubtitle": "Your documents were not approved. Please resubmit valid documents.",
   "worker_verificationExpiredSubtitle": "Your verification has expired. Please resubmit your documents.",
   "worker_verificationRequiredSubtitle": "Verify your identity to be able to accept snow removal jobs.",
   "worker_verificationRequiredForJobs": "Verify your identity to accept jobs.",
-
   "worker_retryLabel": "Retry",
-
   "worker_notifUrgentJob": "🚨 URGENT JOB!",
   "worker_notifNewJobAvailable": "📍 New job available",
   "worker_notifNewJobBody": "{address} - {price}$ - {distance} km",
   "@worker_notifNewJobBody": {
     "placeholders": {
-      "address": { "type": "String" },
-      "price": { "type": "String" },
-      "distance": { "type": "String" }
+      "address": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      },
+      "distance": {
+        "type": "String"
+      }
     }
   },
   "worker_notifUrgentJobsAvailable": "🚨 New urgent jobs!",
@@ -1708,32 +1862,39 @@
   "worker_notifNewJobsNearby": "{count} new job{count, plural, =1{} other{s}} near you!",
   "@worker_notifNewJobsNearby": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "worker_notifJobAccepted": "✅ Job accepted!",
   "worker_notifGoTo": "Head to {address}",
   "@worker_notifGoTo": {
     "placeholders": {
-      "address": { "type": "String" }
+      "address": {
+        "type": "String"
+      }
     }
   },
   "worker_notifJobDone": "🎉 Work completed!",
   "worker_notifEarned": "You earned {amount}$",
   "@worker_notifEarned": {
     "placeholders": {
-      "amount": { "type": "String" }
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "worker_notifChannelUrgent": "Urgent Jobs",
   "worker_notifChannelNew": "New Jobs",
   "worker_notifChannelUrgentDesc": "Notifications for urgent jobs",
   "worker_notifChannelNewDesc": "Notifications for new jobs",
-
   "worker_businessNewJobsCount": "{count} new jobs",
   "@worker_businessNewJobsCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "worker_businessIncludingUrgent": "Including urgent jobs!",
@@ -1743,14 +1904,20 @@
   "worker_businessJobCancelledBody": "The job at {address} has been cancelled",
   "@worker_businessJobCancelledBody": {
     "placeholders": {
-      "address": { "type": "String" }
+      "address": {
+        "type": "String"
+      }
     }
   },
   "worker_businessJobCancelledReason": "The job at {address} has been cancelled: {reason}",
   "@worker_businessJobCancelledReason": {
     "placeholders": {
-      "address": { "type": "String" },
-      "reason": { "type": "String" }
+      "address": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
     }
   },
   "worker_businessJobModified": "Job modified",
@@ -1758,8 +1925,12 @@
   "worker_businessPaymentAmount": "{amount}$ for {description}",
   "@worker_businessPaymentAmount": {
     "placeholders": {
-      "amount": { "type": "String" },
-      "description": { "type": "String" }
+      "amount": {
+        "type": "String"
+      },
+      "description": {
+        "type": "String"
+      }
     }
   },
   "worker_businessBonusEarned": "🎁 Bonus earned!",
@@ -1767,15 +1938,21 @@
   "worker_businessBonusBody": "+{amount}$ - {reason}",
   "@worker_businessBonusBody": {
     "placeholders": {
-      "amount": { "type": "String" },
-      "reason": { "type": "String" }
+      "amount": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
     }
   },
   "worker_businessWeeklyPayout": "💰 Payout ready!",
   "worker_businessWeeklyPayoutBody": "Your payout of {amount}$ is available",
   "@worker_businessWeeklyPayoutBody": {
     "placeholders": {
-      "amount": { "type": "String" }
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "worker_businessPayoutAvailable": "Payout available",
@@ -1784,7 +1961,9 @@
   "worker_businessRatingStars": "{rating} stars",
   "@worker_businessRatingStars": {
     "placeholders": {
-      "rating": { "type": "int" }
+      "rating": {
+        "type": "int"
+      }
     }
   },
   "worker_businessPerformanceAlert": "⚠️ Warning!",
@@ -1795,40 +1974,60 @@
   "worker_businessDocExpiringBody": "Your {docType} expires in {days} days",
   "@worker_businessDocExpiringBody": {
     "placeholders": {
-      "docType": { "type": "String" },
-      "days": { "type": "int" }
+      "docType": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
     }
   },
   "worker_businessDocExpiringTitle": "Document expiring",
   "worker_businessDocExpiringShort": "{docType} - {days} days",
   "@worker_businessDocExpiringShort": {
     "placeholders": {
-      "docType": { "type": "String" },
-      "days": { "type": "int" }
+      "docType": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
     }
   },
   "worker_businessHighDemand": "📈 High demand zone!",
   "worker_businessHighDemandBody": "{zone} - {multiplier}x earnings!",
   "@worker_businessHighDemandBody": {
     "placeholders": {
-      "zone": { "type": "String" },
-      "multiplier": { "type": "String" }
+      "zone": {
+        "type": "String"
+      },
+      "multiplier": {
+        "type": "String"
+      }
     }
   },
   "worker_businessHighDemandTitle": "High demand zone",
   "worker_businessHighDemandShort": "{zone} - {multiplier}x",
   "@worker_businessHighDemandShort": {
     "placeholders": {
-      "zone": { "type": "String" },
-      "multiplier": { "type": "String" }
+      "zone": {
+        "type": "String"
+      },
+      "multiplier": {
+        "type": "String"
+      }
     }
   },
   "worker_businessWeatherAlert": "❄️ Storm forecast!",
   "worker_businessWeatherBody": "{forecast} - About {count} jobs expected",
   "@worker_businessWeatherBody": {
     "placeholders": {
-      "forecast": { "type": "String" },
-      "count": { "type": "int" }
+      "forecast": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "worker_businessWeatherTitle": "Weather opportunity",
@@ -1836,7 +2035,9 @@
   "worker_businessClientEta": "Estimated arrival in {minutes} minutes",
   "@worker_businessClientEta": {
     "placeholders": {
-      "minutes": { "type": "int" }
+      "minutes": {
+        "type": "int"
+      }
     }
   },
   "worker_businessWorkStarted": "Snow removal started",
@@ -1844,7 +2045,6 @@
   "worker_businessWorkCompleted": "Snow removal complete!",
   "worker_businessWorkCompletedBody": "Your vehicle is ready",
   "worker_businessWorkerMessage": "Message from snow worker",
-
   "privacy_introTitle": "Introduction",
   "privacy_introBody": "Welcome to Deneige Auto. We are committed to protecting your privacy and personal data. This policy explains how we collect, use and protect your information.",
   "privacy_dataCollectedTitle": "Data collected",
@@ -1863,7 +2063,6 @@
   "privacy_cookiesBody": "Our mobile application does not use cookies. We use device identifiers only for push notifications.",
   "privacy_contactTitle": "Contact",
   "privacy_contactBody": "For any questions about this privacy policy, contact us via the \"Help & Support\" section of the app or by email at support@deneige-auto.ca",
-
   "terms_section1Title": "1. Acceptance of terms",
   "terms_section1Body": "By using the Deneige Auto application, you agree to be bound by these terms of use. If you do not accept these terms, please do not use the application.",
   "terms_section2Title": "2. Service description",
@@ -1890,20 +2089,16 @@
   "terms_section12Body": "These terms are governed by the laws of the province of Quebec, Canada. Any dispute shall be submitted to the competent courts of Montreal.",
   "terms_section13Title": "13. Contact",
   "terms_section13Body": "For any questions about these terms, contact us via the \"Help & Support\" section of the application.",
-
   "faq_catGeneral": "General",
   "faq_catReservations": "Reservations",
   "faq_catPayments": "Payments",
   "faq_catDisputes": "Disputes",
   "faq_catAccount": "Account",
-
   "aiChat_suggestions": "Suggestions",
-
   "worker_navHome": "Home",
   "worker_navEarnings": "Earnings",
   "worker_navPayments": "Payments",
   "worker_navProfile": "Profile",
-
   "earnings_myEarnings": "My earnings",
   "earnings_retry": "Retry",
   "earnings_jobHistory": "Job history",
@@ -1912,7 +2107,6 @@
   "earnings_totalEarnings": "Total earnings",
   "earnings_totalTips": "Total tips",
   "earnings_averageRating": "Average rating",
-
   "workerFaq_q1": "How do I become a snow worker on Deneige Auto?",
   "workerFaq_a1": "To become a snow worker, you need to create an account as a snow worker, complete your profile with your personal information, add your available equipment, and configure your bank account to receive payments.",
   "workerFaq_q2": "What are the requirements to be a snow worker?",
@@ -1989,17 +2183,41 @@
   "activeJ_stepOnSite": "On site",
   "activeJ_stepDone": "Done",
   "activeJ_readyBy": "Car ready by {time}",
-  "@activeJ_readyBy": {"placeholders": {"time": {"type": "String"}}},
+  "@activeJ_readyBy": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "activeJ_clientLeaves": "Client leaves at {time}",
-  "@activeJ_clientLeaves": {"placeholders": {"time": {"type": "String"}}},
+  "@activeJ_clientLeaves": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "activeJ_elapsed": "Time elapsed",
   "activeJ_where": "Where",
   "activeJ_spot": "Spot {spot}",
-  "@activeJ_spot": {"placeholders": {"spot": {"type": "String"}}},
+  "@activeJ_spot": {
+    "placeholders": {
+      "spot": {
+        "type": "String"
+      }
+    }
+  },
   "activeJ_todo": "To do",
   "activeJ_basicClearing": "Clear the car (roof, windows, lights)",
   "activeJ_snowDepth": "About {cm} cm of snow",
-  "@activeJ_snowDepth": {"placeholders": {"cm": {"type": "int"}}},
+  "@activeJ_snowDepth": {
+    "placeholders": {
+      "cm": {
+        "type": "int"
+      }
+    }
+  },
   "activeJ_client": "Client",
   "activeJ_vehicle": "Vehicle",
   "activeJ_goEnRoute": "Head to the client",
@@ -2018,14 +2236,38 @@
   "earningsT_last7": "Last 7 days",
   "earningsT_month": "This month",
   "earningsT_jobs": "{count, plural, =0{No jobs} =1{1 job} other{{count} jobs}}",
-  "@earningsT_jobs": {"placeholders": {"count": {"type": "int"}}},
+  "@earningsT_jobs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "earningsT_tipsIncluded": "including {amount} in tips",
-  "@earningsT_tipsIncluded": {"placeholders": {"amount": {"type": "String"}}},
+  "@earningsT_tipsIncluded": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "earningsT_share": "Your share: 75% of each job's price, plus tips.",
   "earningsT_ongoing": "{count, plural, =1{1 job in progress} other{{count} jobs in progress}}",
-  "@earningsT_ongoing": {"placeholders": {"count": {"type": "int"}}},
+  "@earningsT_ongoing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "earningsT_toDo": "{count, plural, =1{1 job to do} other{{count} jobs to do}}",
-  "@earningsT_toDo": {"placeholders": {"count": {"type": "int"}}},
+  "@earningsT_toDo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "earningsT_perDay": "Earnings per day",
   "earningsT_allTime": "Since you started",
   "earningsT_noRating": "No rating yet",
@@ -2033,7 +2275,13 @@
   "historyW_cancelled": "Cancelled",
   "historyW_cancelledLabel": "Cancelled",
   "historyW_tip": "+{amount} tip",
-  "@historyW_tip": {"placeholders": {"amount": {"type": "String"}}},
+  "@historyW_tip": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "paymentsW_setupTitle": "Set up your payments",
   "paymentsW_setupText": "To receive your share after each job, open your payment account with Stripe: ID and bank account.",
   "paymentsW_setupButton": "Set up my payments",
@@ -2045,7 +2293,13 @@
   "paymentsW_openStripe": "Open my Stripe account",
   "paymentsW_available": "Available",
   "paymentsW_pending": "Pending: {amount}",
-  "@paymentsW_pending": {"placeholders": {"amount": {"type": "String"}}},
+  "@paymentsW_pending": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "paymentsW_transfers": "Payments received",
   "paymentsW_noTransfers": "Your payments will show up here after your first paid job.",
   "paymentsW_reversed": "Reversed",
@@ -2085,5 +2339,7 @@
   "rateTip_tapFullScreen": "Tap to view full screen",
   "rateTip_servicePrice": "Service price",
   "rateTip_viewDetails": "View details",
-  "tip_paidPending": "{amount} tip paid: it will reach the snow worker shortly."
+  "tip_paidPending": "{amount} tip paid: it will reach the snow worker shortly.",
+  "edit_optionsLocked": "Options are part of the price you paid and can’t be changed. To add or remove one, cancel this reservation (free until a snow worker accepts it) and create a new one.",
+  "edit_sameCategoryVehicles": "Only your vehicles in the same category (same price) are listed."
 }
