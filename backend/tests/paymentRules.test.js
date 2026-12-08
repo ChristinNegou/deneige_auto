@@ -189,6 +189,21 @@ describe('Paiements', () => {
       expect((await Reservation.findById(job._id)).paymentStatus).toBe('refunded');
     });
 
+    it('alerte les admins quand un pourboire est contesté auprès de la banque', async () => {
+      const job = await createTestReservation(client._id, vehicle._id, {
+        status: 'completed', workerId: worker._id, paymentStatus: 'paid', paymentIntentId: 'pi_job_tip',
+        totalPrice: 40, tipAmount: 5, tipPaymentIntentId: 'pi_tip_cb', tipPayout: { status: 'paid' },
+      });
+      await sendWebhook('charge.dispute.created', {
+        id: 'dp_tip', payment_intent: 'pi_tip_cb', amount: 500, reason: 'fraudulent', status: 'needs_response',
+      });
+      const alert = await Notification.findOne({ userId: admin._id, title: 'Contestation de pourboire ouverte' });
+      expect(alert.message).toMatch(/5\.00 \$/);
+      expect(alert.message).toMatch(/déjà été versé/);
+      // La reservation elle-meme n'est pas marquee contestee
+      expect((await Reservation.findById(job._id)).isDisputed).not.toBe(true);
+    });
+
     it('un essai raté n’efface pas un paiement réussi', async () => {
       const job = await createTestReservation(client._id, vehicle._id, {
         paymentStatus: 'paid', paymentIntentId: 'pi_ok', totalPrice: 40,

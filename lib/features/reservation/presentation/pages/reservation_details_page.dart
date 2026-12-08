@@ -17,6 +17,7 @@ import '../widgets/cancel_reservation_sheet.dart';
 import '../widgets/service_option_info.dart';
 import '../bloc/reservation_list_bloc.dart';
 import '../../../widgets/rating_tip_dialog.dart';
+import '../../../widgets/tip_picker.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../chat/presentation/bloc/chat_bloc.dart';
@@ -749,6 +750,8 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
       workerName: reservation.workerName ?? l10n.reservation_workerAssigned,
       servicePrice: reservation.totalPrice,
       onSubmit: (rating, tip, comment) async {
+        // Formate avant les attentes (le contexte peut ne plus etre valide)
+        final tipLabel = tip != null ? formatTip(context, tip) : '';
         final repository = sl<ReservationRepository>();
         final ratingResult = await repository.rateReservation(
           reservationId: reservation.id,
@@ -769,7 +772,9 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
               );
               switch (tipResult) {
                 case TipPaid():
-                  _notify(l10n.resDetail_tipSent(tip.toStringAsFixed(0)));
+                  _notify(l10n.resDetail_tipSent(tipLabel));
+                case TipPaidPending():
+                  _notify(l10n.tip_paidPending(tipLabel));
                 case TipCancelled():
                   _notify(l10n.resDetail_ratingSuccess);
                 case TipFailed(:final message):

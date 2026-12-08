@@ -1690,7 +1690,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String clientHome_tipSent(String amount, String name) {
-    return 'Pourboire de $amount\$ envoyé à $name';
+    return 'Pourboire de $amount envoyé à $name';
   }
 
   @override
@@ -3020,7 +3020,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String resDetail_tipSent(String amount) {
-    return 'Merci! Pourboire de $amount\$ envoyé';
+    return 'Merci ! Pourboire de $amount envoyé';
   }
 
   @override
@@ -5301,4 +5301,93 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get adminNotice_open => 'Ouvrir le site admin';
+
+  @override
+  String get rateTip_title => 'Service terminé !';
+
+  @override
+  String rateTip_by(String name) {
+    return 'par $name';
+  }
+
+  @override
+  String get rateTip_yourWorker => 'votre déneigeur';
+
+  @override
+  String get rateTip_howWasIt => 'Comment était le service ?';
+
+  @override
+  String get rateTip_rating1 => 'Très insatisfait';
+
+  @override
+  String get rateTip_rating2 => 'Insatisfait';
+
+  @override
+  String get rateTip_rating3 => 'Correct';
+
+  @override
+  String get rateTip_rating4 => 'Satisfait';
+
+  @override
+  String get rateTip_rating5 => 'Excellent !';
+
+  @override
+  String get rateTip_addTip => 'Ajouter un pourboire ?';
+
+  @override
+  String get rateTip_allToWorker => '100 % va au déneigeur';
+
+  @override
+  String get rateTip_noTip => 'Non';
+
+  @override
+  String get rateTip_customHint => 'Montant';
+
+  @override
+  String rateTip_invalidAmount(String min, String max) {
+    return 'Le pourboire doit être entre $min et $max';
+  }
+
+  @override
+  String get rateTip_tip => 'Pourboire';
+
+  @override
+  String get rateTip_comment => 'Commentaire (optionnel)';
+
+  @override
+  String rateTip_sendWithTip(String amount) {
+    return 'Envoyer avec $amount de pourboire';
+  }
+
+  @override
+  String get rateTip_send => 'Envoyer l’évaluation';
+
+  @override
+  String get rateTip_later => 'Plus tard';
+
+  @override
+  String get rateTip_resultPhoto => 'Photo du résultat';
+
+  @override
+  String get rateTip_collapse => 'Réduire';
+
+  @override
+  String get rateTip_expand => 'Agrandir';
+
+  @override
+  String get rateTip_photoUnavailable => 'Photo non disponible';
+
+  @override
+  String get rateTip_tapFullScreen => 'Appuyez pour voir en plein écran';
+
+  @override
+  String get rateTip_servicePrice => 'Prix du service';
+
+  @override
+  String get rateTip_viewDetails => 'Voir les détails';
+
+  @override
+  String tip_paidPending(String amount) {
+    return 'Pourboire de $amount payé : il sera transmis au déneigeur sous peu.';
+  }
 }

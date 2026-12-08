@@ -1672,7 +1672,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clientHome_tipSent(String amount, String name) {
-    return 'Tip of $amount\$ sent to $name';
+    return 'Tip of $amount sent to $name';
   }
 
   @override
@@ -2978,7 +2978,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String resDetail_tipSent(String amount) {
-    return 'Thank you! Tip of $amount\$ sent';
+    return 'Thank you! Tip of $amount sent';
   }
 
   @override
@@ -5225,4 +5225,93 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminNotice_open => 'Open the admin website';
+
+  @override
+  String get rateTip_title => 'Service completed!';
+
+  @override
+  String rateTip_by(String name) {
+    return 'by $name';
+  }
+
+  @override
+  String get rateTip_yourWorker => 'your snow worker';
+
+  @override
+  String get rateTip_howWasIt => 'How was the service?';
+
+  @override
+  String get rateTip_rating1 => 'Very dissatisfied';
+
+  @override
+  String get rateTip_rating2 => 'Dissatisfied';
+
+  @override
+  String get rateTip_rating3 => 'Okay';
+
+  @override
+  String get rateTip_rating4 => 'Satisfied';
+
+  @override
+  String get rateTip_rating5 => 'Excellent!';
+
+  @override
+  String get rateTip_addTip => 'Add a tip?';
+
+  @override
+  String get rateTip_allToWorker => '100% goes to the snow worker';
+
+  @override
+  String get rateTip_noTip => 'No';
+
+  @override
+  String get rateTip_customHint => 'Amount';
+
+  @override
+  String rateTip_invalidAmount(String min, String max) {
+    return 'The tip must be between $min and $max';
+  }
+
+  @override
+  String get rateTip_tip => 'Tip';
+
+  @override
+  String get rateTip_comment => 'Comment (optional)';
+
+  @override
+  String rateTip_sendWithTip(String amount) {
+    return 'Send with a $amount tip';
+  }
+
+  @override
+  String get rateTip_send => 'Send rating';
+
+  @override
+  String get rateTip_later => 'Later';
+
+  @override
+  String get rateTip_resultPhoto => 'Result photo';
+
+  @override
+  String get rateTip_collapse => 'Collapse';
+
+  @override
+  String get rateTip_expand => 'Expand';
+
+  @override
+  String get rateTip_photoUnavailable => 'Photo unavailable';
+
+  @override
+  String get rateTip_tapFullScreen => 'Tap to view full screen';
+
+  @override
+  String get rateTip_servicePrice => 'Service price';
+
+  @override
+  String get rateTip_viewDetails => 'View details';
+
+  @override
+  String tip_paidPending(String amount) {
+    return '$amount tip paid: it will reach the snow worker shortly.';
+  }
 }

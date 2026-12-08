@@ -541,7 +541,7 @@
   "clientHome_ratingThanks": "Thank you for your rating!",
   "clientHome_ratingError": "Unable to send the rating. Please try again.",
   "clientHome_tipError": "Unable to send the tip. Please try again.",
-  "clientHome_tipSent": "Tip of {amount}$ sent to {name}",
+  "clientHome_tipSent": "Tip of {amount} sent to {name}",
   "@clientHome_tipSent": {
     "placeholders": {
       "amount": {
@@ -1059,7 +1059,7 @@
       }
     }
   },
-  "resDetail_tipSent": "Thank you! Tip of {amount}$ sent",
+  "resDetail_tipSent": "Thank you! Tip of {amount} sent",
   "@resDetail_tipSent": {
     "placeholders": {
       "amount": {
@@ -2052,5 +2052,32 @@
   "paymentsW_loadError": "Couldn't load your payments. Check your connection and try again.",
   "adminNotice_title": "Admin account",
   "adminNotice_text": "Déneige Auto is managed from the admin website, on a computer or in a browser.",
-  "adminNotice_open": "Open the admin website"
+  "adminNotice_open": "Open the admin website",
+  "rateTip_title": "Service completed!",
+  "rateTip_by": "by {name}",
+  "rateTip_yourWorker": "your snow worker",
+  "rateTip_howWasIt": "How was the service?",
+  "rateTip_rating1": "Very dissatisfied",
+  "rateTip_rating2": "Dissatisfied",
+  "rateTip_rating3": "Okay",
+  "rateTip_rating4": "Satisfied",
+  "rateTip_rating5": "Excellent!",
+  "rateTip_addTip": "Add a tip?",
+  "rateTip_allToWorker": "100% goes to the snow worker",
+  "rateTip_noTip": "No",
+  "rateTip_customHint": "Amount",
+  "rateTip_invalidAmount": "The tip must be between {min} and {max}",
+  "rateTip_tip": "Tip",
+  "rateTip_comment": "Comment (optional)",
+  "rateTip_sendWithTip": "Send with a {amount} tip",
+  "rateTip_send": "Send rating",
+  "rateTip_later": "Later",
+  "rateTip_resultPhoto": "Result photo",
+  "rateTip_collapse": "Collapse",
+  "rateTip_expand": "Expand",
+  "rateTip_photoUnavailable": "Photo unavailable",
+  "rateTip_tapFullScreen": "Tap to view full screen",
+  "rateTip_servicePrice": "Service price",
+  "rateTip_viewDetails": "View details",
+  "tip_paidPending": "{amount} tip paid: it will reach the snow worker shortly."
 }

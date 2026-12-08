@@ -604,7 +604,7 @@
   "clientHome_ratingThanks": "Merci pour votre évaluation!",
   "clientHome_ratingError": "Impossible d'envoyer l'évaluation. Veuillez réessayer.",
   "clientHome_tipError": "Impossible d'envoyer le pourboire. Veuillez réessayer.",
-  "clientHome_tipSent": "Pourboire de {amount}$ envoyé à {name}",
+  "clientHome_tipSent": "Pourboire de {amount} envoyé à {name}",
   "@clientHome_tipSent": {
     "placeholders": {
       "amount": {
@@ -1150,7 +1150,7 @@
       }
     }
   },
-  "resDetail_tipSent": "Merci! Pourboire de {amount}$ envoyé",
+  "resDetail_tipSent": "Merci ! Pourboire de {amount} envoyé",
   "@resDetail_tipSent": {
     "placeholders": {
       "amount": {
@@ -2143,5 +2143,36 @@
   "paymentsW_loadError": "Impossible de charger vos paiements. Vérifiez votre connexion et réessayez.",
   "adminNotice_title": "Espace administrateur",
   "adminNotice_text": "L'administration de Déneige Auto se fait sur le site admin, depuis un ordinateur ou un navigateur.",
-  "adminNotice_open": "Ouvrir le site admin"
+  "adminNotice_open": "Ouvrir le site admin",
+  "rateTip_title": "Service terminé !",
+  "rateTip_by": "par {name}",
+  "@rateTip_by": {"placeholders": {"name": {"type": "String"}}},
+  "rateTip_yourWorker": "votre déneigeur",
+  "rateTip_howWasIt": "Comment était le service ?",
+  "rateTip_rating1": "Très insatisfait",
+  "rateTip_rating2": "Insatisfait",
+  "rateTip_rating3": "Correct",
+  "rateTip_rating4": "Satisfait",
+  "rateTip_rating5": "Excellent !",
+  "rateTip_addTip": "Ajouter un pourboire ?",
+  "rateTip_allToWorker": "100 % va au déneigeur",
+  "rateTip_noTip": "Non",
+  "rateTip_customHint": "Montant",
+  "rateTip_invalidAmount": "Le pourboire doit être entre {min} et {max}",
+  "@rateTip_invalidAmount": {"placeholders": {"min": {"type": "String"}, "max": {"type": "String"}}},
+  "rateTip_tip": "Pourboire",
+  "rateTip_comment": "Commentaire (optionnel)",
+  "rateTip_sendWithTip": "Envoyer avec {amount} de pourboire",
+  "@rateTip_sendWithTip": {"placeholders": {"amount": {"type": "String"}}},
+  "rateTip_send": "Envoyer l’évaluation",
+  "rateTip_later": "Plus tard",
+  "rateTip_resultPhoto": "Photo du résultat",
+  "rateTip_collapse": "Réduire",
+  "rateTip_expand": "Agrandir",
+  "rateTip_photoUnavailable": "Photo non disponible",
+  "rateTip_tapFullScreen": "Appuyez pour voir en plein écran",
+  "rateTip_servicePrice": "Prix du service",
+  "rateTip_viewDetails": "Voir les détails",
+  "tip_paidPending": "Pourboire de {amount} payé : il sera transmis au déneigeur sous peu.",
+  "@tip_paidPending": {"placeholders": {"amount": {"type": "String"}}}
 }

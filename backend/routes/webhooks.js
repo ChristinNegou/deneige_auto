@@ -13,6 +13,7 @@ const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { payoutReservation, payoutTip, recordPaidTip, pendingPayoutsFilter } = require('../services/payoutService');
 const { handleStripeDispute } = require('../controllers/disputeController');
+const { alertAdmins } = require('../services/adminAlertService');
 
 // --- Fonction utilitaire de versement ---
 
@@ -378,6 +379,7 @@ async function handleDisputeCreated(dispute) {
     const reservation = await Reservation.findOne({ paymentIntentId });
 
     if (!reservation) {
+        if (await alertTipChargeback(dispute, 'ouverte')) return;
         console.error(`❌ Reservation not found for dispute payment_intent: ${paymentIntentId}`);
         return;
     }
@@ -411,13 +413,33 @@ async function handleDisputeCreated(dispute) {
     }
 }
 
+/**
+ * Contestation de carte sur un pourboire (paiement a part) : la plateforme
+ * absorbe la perte, comme pour les autres contestations, mais les admins
+ * sont prevenus. @returns {Promise<boolean>} true si c'etait un pourboire
+ */
+async function alertTipChargeback(dispute, what) {
+    const reservation = await Reservation.findOne({ tipPaymentIntentId: dispute.payment_intent })
+        .select('_id tipAmount tipPayout.status').lean();
+    if (!reservation) return false;
+    await alertAdmins(
+        `Contestation de pourboire ${what}`,
+        `Le pourboire de ${(dispute.amount / 100).toFixed(2)} $ de la réservation #${reservation._id.toString().slice(-6)} est contesté auprès de la banque du client (motif : ${dispute.reason || 'non précisé'}, statut : ${dispute.status}). ${reservation.tipPayout?.status === 'paid' ? 'Le pourboire a déjà été versé au déneigeur.' : 'Le pourboire n’a pas encore été versé au déneigeur.'}`,
+        { reservationId: reservation._id },
+    );
+    return true;
+}
+
 async function handleDisputeClosed(dispute) {
     console.log(`📋 Dispute closed: ${dispute.id}, status: ${dispute.status}`);
 
     const paymentIntentId = dispute.payment_intent;
     const reservation = await Reservation.findOne({ paymentIntentId });
 
-    if (!reservation) return;
+    if (!reservation) {
+        if (dispute.status === 'lost') await alertTipChargeback(dispute, 'perdue');
+        return;
+    }
 
     reservation.disputeStatus = dispute.status;
     let releasePayout = false;

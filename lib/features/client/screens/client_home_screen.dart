@@ -19,6 +19,7 @@ import '../../reservation/domain/repositories/reservation_repository.dart';
 import '../../reservation/presentation/bloc/reservation_list_bloc.dart'
     as reservation_bloc;
 import '../../widgets/service_completed_dialog.dart';
+import '../../widgets/tip_picker.dart';
 import '../../chat/presentation/bloc/chat_bloc.dart';
 import '../../chat/presentation/pages/chat_screen.dart';
 import '../../ai_chat/presentation/widgets/draggable_ai_chat_fab.dart';
@@ -185,8 +186,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
     switch (result) {
       case TipPaid(:final workerName):
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(l10n.clientHome_tipSent(amount.toStringAsFixed(0),
+          content: Text(l10n.clientHome_tipSent(formatTip(context, amount),
               workerName ?? l10n.clientHome_theWorker)),
+          behavior: SnackBarBehavior.floating,
+        ));
+      case TipPaidPending():
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(l10n.tip_paidPending(formatTip(context, amount))),
           behavior: SnackBarBehavior.floating,
         ));
       case TipCancelled():

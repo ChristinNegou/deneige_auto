@@ -3209,7 +3209,7 @@ abstract class AppLocalizations {
   /// No description provided for @clientHome_tipSent.
   ///
   /// In fr, this message translates to:
-  /// **'Pourboire de {amount}\$ envoyé à {name}'**
+  /// **'Pourboire de {amount} envoyé à {name}'**
   String clientHome_tipSent(String amount, String name);
 
   /// No description provided for @clientHome_tipErrorPrefix.
@@ -5549,7 +5549,7 @@ abstract class AppLocalizations {
   /// No description provided for @resDetail_tipSent.
   ///
   /// In fr, this message translates to:
-  /// **'Merci! Pourboire de {amount}\$ envoyé'**
+  /// **'Merci ! Pourboire de {amount} envoyé'**
   String resDetail_tipSent(String amount);
 
   /// No description provided for @resDetail_ratingSuccess.
@@ -9493,6 +9493,168 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Ouvrir le site admin'**
   String get adminNotice_open;
+
+  /// No description provided for @rateTip_title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Service terminé !'**
+  String get rateTip_title;
+
+  /// No description provided for @rateTip_by.
+  ///
+  /// In fr, this message translates to:
+  /// **'par {name}'**
+  String rateTip_by(String name);
+
+  /// No description provided for @rateTip_yourWorker.
+  ///
+  /// In fr, this message translates to:
+  /// **'votre déneigeur'**
+  String get rateTip_yourWorker;
+
+  /// No description provided for @rateTip_howWasIt.
+  ///
+  /// In fr, this message translates to:
+  /// **'Comment était le service ?'**
+  String get rateTip_howWasIt;
+
+  /// No description provided for @rateTip_rating1.
+  ///
+  /// In fr, this message translates to:
+  /// **'Très insatisfait'**
+  String get rateTip_rating1;
+
+  /// No description provided for @rateTip_rating2.
+  ///
+  /// In fr, this message translates to:
+  /// **'Insatisfait'**
+  String get rateTip_rating2;
+
+  /// No description provided for @rateTip_rating3.
+  ///
+  /// In fr, this message translates to:
+  /// **'Correct'**
+  String get rateTip_rating3;
+
+  /// No description provided for @rateTip_rating4.
+  ///
+  /// In fr, this message translates to:
+  /// **'Satisfait'**
+  String get rateTip_rating4;
+
+  /// No description provided for @rateTip_rating5.
+  ///
+  /// In fr, this message translates to:
+  /// **'Excellent !'**
+  String get rateTip_rating5;
+
+  /// No description provided for @rateTip_addTip.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouter un pourboire ?'**
+  String get rateTip_addTip;
+
+  /// No description provided for @rateTip_allToWorker.
+  ///
+  /// In fr, this message translates to:
+  /// **'100 % va au déneigeur'**
+  String get rateTip_allToWorker;
+
+  /// No description provided for @rateTip_noTip.
+  ///
+  /// In fr, this message translates to:
+  /// **'Non'**
+  String get rateTip_noTip;
+
+  /// No description provided for @rateTip_customHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Montant'**
+  String get rateTip_customHint;
+
+  /// No description provided for @rateTip_invalidAmount.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le pourboire doit être entre {min} et {max}'**
+  String rateTip_invalidAmount(String min, String max);
+
+  /// No description provided for @rateTip_tip.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pourboire'**
+  String get rateTip_tip;
+
+  /// No description provided for @rateTip_comment.
+  ///
+  /// In fr, this message translates to:
+  /// **'Commentaire (optionnel)'**
+  String get rateTip_comment;
+
+  /// No description provided for @rateTip_sendWithTip.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyer avec {amount} de pourboire'**
+  String rateTip_sendWithTip(String amount);
+
+  /// No description provided for @rateTip_send.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyer l’évaluation'**
+  String get rateTip_send;
+
+  /// No description provided for @rateTip_later.
+  ///
+  /// In fr, this message translates to:
+  /// **'Plus tard'**
+  String get rateTip_later;
+
+  /// No description provided for @rateTip_resultPhoto.
+  ///
+  /// In fr, this message translates to:
+  /// **'Photo du résultat'**
+  String get rateTip_resultPhoto;
+
+  /// No description provided for @rateTip_collapse.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réduire'**
+  String get rateTip_collapse;
+
+  /// No description provided for @rateTip_expand.
+  ///
+  /// In fr, this message translates to:
+  /// **'Agrandir'**
+  String get rateTip_expand;
+
+  /// No description provided for @rateTip_photoUnavailable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Photo non disponible'**
+  String get rateTip_photoUnavailable;
+
+  /// No description provided for @rateTip_tapFullScreen.
+  ///
+  /// In fr, this message translates to:
+  /// **'Appuyez pour voir en plein écran'**
+  String get rateTip_tapFullScreen;
+
+  /// No description provided for @rateTip_servicePrice.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prix du service'**
+  String get rateTip_servicePrice;
+
+  /// No description provided for @rateTip_viewDetails.
+  ///
+  /// In fr, this message translates to:
+  /// **'Voir les détails'**
+  String get rateTip_viewDetails;
+
+  /// No description provided for @tip_paidPending.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pourboire de {amount} payé : il sera transmis au déneigeur sous peu.'**
+  String tip_paidPending(String amount);
 }
 
 class _AppLocalizationsDelegate
