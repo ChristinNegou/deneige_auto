@@ -109,6 +109,7 @@ export interface Reservation {
   basePrice?: number;
   refundAmount?: number;
   refundedAt?: string | null;
+  cancellationFee?: { amount?: number; percentage?: number; charged?: boolean };
   tipAmount?: number;
   rating?: number;
   serviceOptions?: string[];

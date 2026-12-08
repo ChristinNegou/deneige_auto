@@ -20,6 +20,7 @@ const { CANCELLATION_POLICY, RELIABILITY } = require('../config/constants');
 const { recordIncident, cancellationKind } = require('../services/workerReliabilityService');
 const { safeNotify } = require('../utils/errorHandler');
 const { alertRefundFailed } = require('../services/adminAlertService');
+const { isPaymentStillUsable } = require('../services/orphanPaymentService');
 
 // --- Liste et détails des réservations ---
 
@@ -249,7 +250,7 @@ const verifyPayment = async (paymentIntentId, userId, totalPrice) => {
 
     let intent;
     try {
-        intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+        intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] });
     } catch (error) {
         return refuse('PAYMENT_NOT_FOUND', 'Paiement introuvable.');
     }
@@ -261,6 +262,11 @@ const verifyPayment = async (paymentIntentId, userId, totalPrice) => {
     }
     if (intent.metadata?.type === 'tip') {
         return refuse('PAYMENT_NOT_OWNED', 'Ce paiement ne correspond pas à une réservation.');
+    }
+    // Trop ancien ou deja rembourse : la tache des paiements sans
+    // reservation le rembourse (ou l'a deja fait), il ne sert plus
+    if (!isPaymentStillUsable(intent)) {
+        return refuse('PAYMENT_EXPIRED', 'Ce paiement a expiré : il vous est remboursé automatiquement. Recommencez la réservation.');
     }
     if (await Reservation.exists({ $or: [{ paymentIntentId }, { tipPaymentIntentId: paymentIntentId }] })) {
         return refuse('PAYMENT_ALREADY_USED', 'Ce paiement a déjà servi pour une autre réservation.');

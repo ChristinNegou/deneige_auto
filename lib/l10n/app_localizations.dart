@@ -5723,8 +5723,14 @@ abstract class AppLocalizations {
   /// No description provided for @payment_creationFailedHelp.
   ///
   /// In fr, this message translates to:
-  /// **'Si un montant a été prélevé sans être remboursé, contactez le support : nous réglerons la situation.'**
+  /// **'Votre paiement n’est pas perdu : réessayez sans repayer. Si la réservation ne peut pas être enregistrée, vous êtes remboursé en entier automatiquement dans l’heure (5 à 10 jours ouvrables pour le voir sur votre carte).'**
   String get payment_creationFailedHelp;
+
+  /// No description provided for @payment_retryCreation.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réessayer sans repayer'**
+  String get payment_retryCreation;
 
   /// No description provided for @payment_contactSupport.
   ///

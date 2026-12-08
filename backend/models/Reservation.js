@@ -203,6 +203,11 @@ const reservationSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+    // Remboursement admin en cours (un seul a la fois)
+    adminRefundLockedAt: {
+        type: Date,
+        default: null,
+    },
     notes: {
         type: String,
         trim: true,

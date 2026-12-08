@@ -708,9 +708,13 @@ router.post('/reservations/:id/refund', protect, adminOnly, async (req, res) => 
             });
         }
 
-        // Calculer le montant maximum remboursable
+        // Calculer le montant maximum remboursable. Apres une annulation, les
+        // frais retenus ont deja paye la compensation du deneigeur : ils ne
+        // se remboursent pas (seul le reste du prix est du au client)
         const alreadyRefunded = reservation.refundAmount || 0;
-        const maxRefundable = reservation.totalPrice - alreadyRefunded;
+        const retainedFee = reservation.status === 'cancelled' && reservation.cancellationFee?.charged
+            ? (reservation.cancellationFee.amount || 0) : 0;
+        const maxRefundable = Math.round((reservation.totalPrice - retainedFee - alreadyRefunded) * 100) / 100;
 
         // Validation du montant de remboursement avec vérification NaN
         const parsedAmount = amount ? parseFloat(amount) : maxRefundable;
@@ -745,25 +749,61 @@ router.post('/reservations/:id/refund', protect, adminOnly, async (req, res) => 
             });
         }
 
-        const refund = await stripe.refunds.create({
-            payment_intent: reservation.paymentIntentId,
-            amount: Math.round(refundAmount * 100),
-            reason: 'requested_by_customer',
-            metadata: {
-                adminId: req.user.id,
-                adminReason: reason || 'Admin refund',
+        // Un seul remboursement a la fois (double clic, deux admins) : verrou
+        // pose seulement si rien n'a ete rembourse entre-temps
+        const lockedAt = new Date();
+        const locked = await Reservation.findOneAndUpdate(
+            {
+                _id: reservation._id,
+                refundAmount: alreadyRefunded === 0 ? { $in: [0, null] } : alreadyRefunded,
+                $or: [
+                    { adminRefundLockedAt: null },
+                    { adminRefundLockedAt: { $lt: new Date(lockedAt.getTime() - 2 * 60 * 1000) } },
+                ],
             },
-        });
+            { $set: { adminRefundLockedAt: lockedAt } },
+        );
+        if (!locked) {
+            return res.status(409).json({
+                success: false,
+                code: 'REFUND_IN_PROGRESS',
+                message: 'Un remboursement vient d’être fait ou est en cours pour cette réservation. Rafraîchissez la page.',
+            });
+        }
 
-        reservation.refundAmount = (reservation.refundAmount || 0) + refundAmount;
+        let refund;
+        try {
+            refund = await stripe.refunds.create({
+                payment_intent: reservation.paymentIntentId,
+                amount: Math.round(refundAmount * 100),
+                reason: 'requested_by_customer',
+                metadata: {
+                    adminId: req.user.id,
+                    adminReason: reason || 'Admin refund',
+                },
+            }, { idempotencyKey: `admin_refund_${reservation._id}_${lockedAt.getTime()}` });
+        } catch (stripeError) {
+            await Reservation.updateOne({ _id: reservation._id }, { $set: { adminRefundLockedAt: null } });
+            throw stripeError;
+        }
+
+        // Statut sur le total rembourse, pas sur ce seul remboursement
+        const totalRefunded = Math.round((alreadyRefunded + refundAmount) * 100) / 100;
+        reservation.refundAmount = totalRefunded;
         reservation.refundedAt = new Date();
-        reservation.paymentStatus = refundAmount >= reservation.totalPrice ? 'refunded' : 'partially_refunded';
+        reservation.paymentStatus = totalRefunded >= reservation.totalPrice - 0.005 ? 'refunded' : 'partially_refunded';
+        // Le document a ete lu avant le verrou (deja null en memoire) :
+        // forcer l'ecriture pour liberer le verrou
+        reservation.adminRefundLockedAt = null;
+        reservation.markModified('adminRefundLockedAt');
         await reservation.save();
 
         // Le deneigeur perd sa part (75 %) du montant rembourse, comme apres
-        // un litige perdu : virement annule ou versement en attente reduit
+        // un litige perdu : virement annule ou versement en attente reduit.
+        // Pas apres une annulation : il n'a touche que la compensation payee
+        // par les frais, qui ne sont pas rembourses.
         let workerShareRecovered = 0;
-        if (reservation.workerId) {
+        if (reservation.workerId && reservation.status !== 'cancelled') {
             const recovery = await recoverWorkerShare(
                 reservation, refundAmount, `Remboursement admin : ${reason || 'sans motif'}`);
             workerShareRecovered = recovery.recovered;

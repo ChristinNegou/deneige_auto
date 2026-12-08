@@ -320,6 +320,41 @@ describe('Reservation Routes', () => {
         expect(stripe.refunds.create).not.toHaveBeenCalled();
       });
 
+      it('refuses a payment too old to be used (the orphan task refunds it)', async () => {
+        stripe.paymentIntents.retrieve.mockResolvedValue({
+          id: 'pi_orphan_1',
+          status: 'succeeded',
+          amount_received: 100000,
+          created: Math.floor(Date.now() / 1000) - 45 * 60,
+          metadata: { userId: testUser._id.toString() },
+        });
+
+        const res = await request(app)
+          .post('/api/reservations')
+          .set('Authorization', `Bearer ${authToken}`)
+          .send(paidRequest());
+
+        expect(res.status).toBe(402);
+        expect(res.body.code).toBe('PAYMENT_EXPIRED');
+      });
+
+      it('refuses a payment that was already refunded', async () => {
+        stripe.paymentIntents.retrieve.mockResolvedValue({
+          id: 'pi_orphan_1',
+          status: 'succeeded',
+          amount_received: 100000,
+          latest_charge: { refunded: true, amount_refunded: 100000 },
+          metadata: { userId: testUser._id.toString() },
+        });
+
+        const res = await request(app)
+          .post('/api/reservations')
+          .set('Authorization', `Bearer ${authToken}`)
+          .send(paidRequest());
+
+        expect(res.body.code).toBe('PAYMENT_EXPIRED');
+      });
+
       it('refuses a payment smaller than the price, and refunds it', async () => {
         stripe.paymentIntents.retrieve.mockResolvedValue({
           id: 'pi_orphan_1',

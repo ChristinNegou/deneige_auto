@@ -9,7 +9,11 @@ import { paymentStatus, payoutStatus, reservationStatus, serviceOptions } from '
 import type { Reservation } from '../types';
 import { BackLink } from './UserDetailPage';
 
-const refundable = (r: Reservation) => Math.max(0, r.totalPrice - (r.refundAmount ?? 0));
+/** Frais d'annulation retenus : ils ont paye la compensation du deneigeur, ils ne se remboursent pas. */
+const retainedFee = (r: Reservation) =>
+  r.status === 'cancelled' && r.cancellationFee?.charged ? r.cancellationFee.amount ?? 0 : 0;
+const refundable = (r: Reservation) =>
+  Math.max(0, Math.round((r.totalPrice - retainedFee(r) - (r.refundAmount ?? 0)) * 100) / 100);
 
 function RefundDialog({ reservation, open, onClose }: { reservation: Reservation; open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
@@ -52,7 +56,12 @@ function RefundDialog({ reservation, open, onClose }: { reservation: Reservation
       <p className="text-slate-2">
         Le remboursement est envoyé par Stripe sur la carte du client. Il est <strong className="text-ink">irréversible</strong>.
       </p>
-      {reservation.workerId && (
+      {retainedFee(reservation) > 0 && (
+        <p className="text-slate-2">
+          Les frais d’annulation retenus ({formatMoney(retainedFee(reservation))}) ne se remboursent pas.
+        </p>
+      )}
+      {reservation.workerId && reservation.status !== 'cancelled' && (
         <p className="text-slate-2">
           Le déneigeur perd sa part de ce montant (75 %) :{' '}
           <strong className="tabular text-ink">{formatMoney(Math.round((value > 0 ? value : 0) * 75) / 100)}</strong>

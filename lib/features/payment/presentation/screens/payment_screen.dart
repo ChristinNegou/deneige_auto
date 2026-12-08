@@ -63,6 +63,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
   /// Message du serveur si la reservation n'a pas pu etre creee.
   String? _failureMessage;
 
+  /// Paiement accepte : sert a renvoyer la reservation sans repayer.
+  String? _paidIntentId;
+
   @override
   void initState() {
     super.initState();
@@ -533,6 +536,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
       return;
     }
 
+    _paidIntentId = paymentIntentId;
+    await _createWithPayment(onPaid, paymentIntentId);
+  }
+
+  /// Cree la reservation avec un paiement deja accepte (aussi pour reessayer).
+  Future<void> _createWithPayment(
+    Future<PaidOutcome> Function(String) onPaid,
+    String paymentIntentId,
+  ) async {
     setState(() => _phase = _Phase.confirming);
     final outcome = await onPaid(paymentIntentId);
     if (!mounted) return;
@@ -582,9 +594,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
             ),
             const Spacer(),
+            // Meme paiement : le client ne paie jamais deux fois
+            if (_paidIntentId != null && widget.onPaid != null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () =>
+                      _createWithPayment(widget.onPaid!, _paidIntentId!),
+                  child: Text(l10n.payment_retryCreation),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: OutlinedButton(
                 onPressed: () => Navigator.of(context).pop(false),
                 child: Text(l10n.payment_backToSummary),
               ),
@@ -592,7 +616,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton(
+              child: TextButton(
                 onPressed: () =>
                     Navigator.of(context).pushNamed(AppRoutes.helpSupport),
                 child: Text(l10n.payment_contactSupport),

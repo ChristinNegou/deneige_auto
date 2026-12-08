@@ -3118,7 +3118,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get payment_creationFailedHelp =>
-      'Si un montant a été prélevé sans être remboursé, contactez le support : nous réglerons la situation.';
+      'Votre paiement n’est pas perdu : réessayez sans repayer. Si la réservation ne peut pas être enregistrée, vous êtes remboursé en entier automatiquement dans l’heure (5 à 10 jours ouvrables pour le voir sur votre carte).';
+
+  @override
+  String get payment_retryCreation => 'Réessayer sans repayer';
 
   @override
   String get payment_contactSupport => 'Contacter le support';

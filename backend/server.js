@@ -19,6 +19,7 @@ const mongoose = require('mongoose');
 const { initializeFirebase } = require('./services/firebaseService');
 const { runFullCleanup, getDatabaseStats } = require('./services/databaseCleanupService');
 const { processExpiredJobs } = require('./services/expiredJobsService');
+const { refundOrphanPayments } = require('./services/orphanPaymentService');
 const { generalLimiter } = require('./middleware/rateLimiter');
 
 // --- Initialisation ---
@@ -549,6 +550,21 @@ cron.schedule('*/5 * * * *', async () => {
 });
 
 console.log('📅 Tâche cron de vérification des jobs expirés programmée (toutes les 5 minutes)');
+
+// Paiements debites sans reservation (app fermee ou reseau coupe juste apres
+// le paiement) : rembourses toutes les 10 minutes
+cron.schedule('*/10 * * * *', async () => {
+    try {
+        const { refunded, errors } = await refundOrphanPayments();
+        if (refunded.length || errors) {
+            console.log(`💸 Paiements sans réservation: ${refunded.length} remboursé(s), ${errors} erreur(s)`);
+        }
+    } catch (error) {
+        console.error('❌ Erreur lors du remboursement des paiements sans réservation:', error.message);
+    }
+}, {
+    timezone: 'America/Montreal'
+});
 
 // Démarrer le serveur
 const PORT = process.env.PORT || 3000;

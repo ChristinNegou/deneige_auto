@@ -5,6 +5,7 @@
  */
 
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const Reservation = require('../models/Reservation');
@@ -188,14 +189,20 @@ async function handlePaymentIntentSucceeded(paymentIntent) {
         return;
     }
 
+    // Paiement fait avant la creation de la reservation ("temp") : la
+    // reservation le verifie elle-meme, sinon il est rembourse (orphanPaymentService)
+    if (!mongoose.isValidObjectId(reservationId)) return;
+
     const reservation = await Reservation.findById(reservationId);
     if (!reservation) {
         console.error(`❌ Reservation not found: ${reservationId}`);
         return;
     }
 
-    // Mettre à jour le statut de paiement si pas déjà fait
-    if (reservation.paymentStatus !== 'paid') {
+    // Seulement une reservation qui attend son paiement : un evenement en
+    // retard ne remet jamais "paye" sur une reservation remboursee ou annulee
+    if (['pending', 'failed'].includes(reservation.paymentStatus || 'pending')
+        && reservation.status !== 'cancelled') {
         reservation.paymentStatus = 'paid';
         reservation.paymentIntentId = paymentIntent.id;
         reservation.paidAt = new Date();
@@ -235,10 +242,11 @@ async function handlePaymentIntentFailed(paymentIntent) {
     console.log(`❌ PaymentIntent failed: ${paymentIntent.id}`);
 
     const reservationId = paymentIntent.metadata?.reservationId;
-    if (!reservationId) return;
+    if (!reservationId || !mongoose.isValidObjectId(reservationId)) return;
 
     const reservation = await Reservation.findById(reservationId);
-    if (!reservation) return;
+    // Un essai rate n'efface pas un paiement reussi (autre carte, etc.)
+    if (!reservation || (reservation.paymentStatus && reservation.paymentStatus !== 'pending')) return;
 
     reservation.paymentStatus = 'failed';
     await reservation.save();

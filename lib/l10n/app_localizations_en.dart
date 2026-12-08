@@ -3073,7 +3073,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get payment_creationFailedHelp =>
-      'If you were charged and not refunded, contact support and we will sort it out.';
+      'Your payment is not lost: try again without paying twice. If the reservation cannot be saved, you are fully refunded automatically within the hour (5 to 10 business days to see it on your card).';
+
+  @override
+  String get payment_retryCreation => 'Try again without paying';
 
   @override
   String get payment_contactSupport => 'Contact support';
