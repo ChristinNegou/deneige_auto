@@ -51,7 +51,7 @@ async function refundIfOrphan(stripe, intent) {
     );
 
     const amount = ((intent.amount_received ?? intent.amount ?? 0) / 100).toFixed(2);
-    await Notification.create({
+    await Notification.createNotification({
         userId: intent.metadata.userId,
         type: 'refundProcessed',
         title: 'Paiement remboursé',

@@ -16,7 +16,6 @@ const { uploadFromBuffer, uploadPrivateFromBuffer } = require('../config/cloudin
 const { FILE_UPLOAD, GEOLOCATION } = require('../config/constants');
 const { logError, safeNotify } = require('../utils/errorHandler');
 const { locationLimiter, uploadLimiter } = require('../middleware/rateLimiter');
-const smartNotifications = require('../services/smartNotificationService');
 const verificationRequired = require('../middleware/verificationRequired');
 const {
     ACTIVE_JOB_STATUSES,
@@ -890,9 +889,6 @@ router.post('/jobs/:id/accept', protect, authorize('snowWorker'), verificationRe
             },
         });
 
-        // Envoyer notification push intelligente
-        await smartNotifications.notifyWorkerAssigned(accepted._id);
-
         console.log(`✅ Worker ${worker.firstName} accepted job ${accepted._id}`);
 
         res.json({
@@ -957,16 +953,15 @@ router.patch('/jobs/:id/en-route', protect, authorize('snowWorker'), async (req,
             userId: reservation.userId._id,
             type: 'workerEnRoute',
             title: 'Déneigeur en route',
-            message: `${worker.firstName} est en route vers votre véhicule.`,
+            message: Number(estimatedMinutes) > 0 && Number(estimatedMinutes) < 600
+                ? `${worker.firstName} est en route vers votre véhicule et arrivera dans environ ${Math.round(Number(estimatedMinutes))} minutes.`
+                : `${worker.firstName} est en route vers votre véhicule.`,
             reservationId: reservation._id,
             workerId: req.user.id,
             metadata: {
                 estimatedArrival: reservation.estimatedArrivalTime,
             },
         });
-
-        // Envoyer notification push intelligente avec ETA
-        await smartNotifications.notifyWorkerEnRoute(reservation._id);
 
         res.json({
             success: true,
@@ -1022,10 +1017,6 @@ router.patch('/jobs/:id/start', protect, authorize('snowWorker'), async (req, re
             reservationId: reservation._id,
             workerId: req.user.id,
         });
-
-        // Envoyer notifications push intelligentes (arrivé + travail commencé)
-        await smartNotifications.notifyWorkerArrived(reservation._id);
-        await smartNotifications.notifyJobStarted(reservation._id);
 
         res.json({
             success: true,
@@ -1120,12 +1111,6 @@ router.patch('/jobs/:id/complete', protect, authorize('snowWorker'), async (req,
                 totalPrice: reservation.totalPrice,
             },
         });
-
-        // Envoyer notification push intelligente avec durée réelle
-        const actualDuration = reservation.startedAt
-            ? Math.round((reservation.completedAt - reservation.startedAt) / 60000)
-            : null;
-        await smartNotifications.notifyJobCompleted(reservation._id, actualDuration);
 
         console.log(`✅ Job ${reservation._id} completed by worker ${worker.firstName}`);
 

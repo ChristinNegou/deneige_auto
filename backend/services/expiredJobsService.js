@@ -7,7 +7,6 @@
 const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
-const { sendPushNotification } = require('./firebaseService');
 const { alertUnassignedReservations } = require('./dispatchService');
 const { recordIncident } = require('./workerReliabilityService');
 const { RELIABILITY } = require('../config/constants');
@@ -291,40 +290,29 @@ async function notifyClientJobExpired(reservation) {
             refunded: {
                 title: '😔 Réservation annulée - Remboursée',
                 text: ` ${amount} vous sont remboursés en entier : ils apparaîtront sur votre carte sous 5 à 10 jours ouvrables.`,
-                push: `Votre réservation pour ${vehicleName} est annulée et remboursée en entier.`,
             },
             pending_refund: {
                 title: '😔 Réservation annulée - Remboursement en cours',
                 text: ` Votre remboursement complet de ${amount} est en cours de traitement : nous vous préviendrons dès qu'il sera envoyé sur votre carte.`,
-                push: `Votre réservation pour ${vehicleName} est annulée. Votre remboursement complet est en cours.`,
             },
         }[reservation.paymentStatus] || {
             title: '😔 Réservation annulée',
             text: ' Aucun montant ne vous a été prélevé.',
-            push: `Votre réservation pour ${vehicleName} est annulée.`,
         };
 
-        const notification = await Notification.create({
+        // Enregistree et envoyee en push (si l'utilisateur l'accepte)
+        await Notification.createNotification({
             userId: client._id,
             type: 'reservationUpdate',
             title: money.title,
             message: `Nous sommes désolés, votre réservation pour ${vehicleName} a dû être annulée car ${why}.${money.text} Nous nous excusons pour ce désagrément.`,
+            reservationId: reservation._id,
+            priority: 'high',
             metadata: {
-                reservationId: reservation._id,
                 reason: 'expired',
                 refundAmount: reservation.paymentStatus === 'refunded' ? reservation.totalPrice : 0,
             },
         });
-
-        // Envoyer push notification
-        if (client.fcmToken) {
-            await sendPushNotification(
-                client.fcmToken,
-                '😔 Réservation annulée',
-                money.push,
-                { reservationId: reservation._id.toString(), type: 'reservation_expired' }
-            );
-        }
 
         console.log(`   📱 Client ${client.email} notifié`);
 
@@ -346,26 +334,15 @@ async function notifyWorkerJobExpired(reservation) {
         const vehicleName = vehicle ? `${vehicle.make || ''} ${vehicle.model || ''}`.trim() : 'le véhicule';
         const clientName = reservation.userId?.firstName || 'le client';
 
-        const notification = await Notification.create({
+        await Notification.createNotification({
             userId: worker._id,
             type: 'systemNotification',
             title: '⚠️ Job annulé - Délai dépassé',
             message: `Le job pour ${vehicleName} de ${clientName} (réf: #${reservation._id.toString().slice(-6)}) a été annulé car il n'a pas été fait avant l'heure limite. ${RELIABILITY.POINTS.expired} points de fiabilité sont comptés (à ${RELIABILITY.SUSPENSION_POINTS} points sur ${RELIABILITY.WINDOW_DAYS} jours, suspension de ${RELIABILITY.SUSPENSION_DAYS} jours).`,
-            metadata: {
-                reservationId: reservation._id,
-                reason: 'expired',
-            },
+            reservationId: reservation._id,
+            priority: 'high',
+            metadata: { reason: 'expired' },
         });
-
-        // Envoyer push notification
-        if (worker.fcmToken) {
-            await sendPushNotification(
-                worker.fcmToken,
-                '⚠️ Job annulé - Avertissement',
-                `Le job #${reservation._id.toString().slice(-6)} a été annulé (délai dépassé) : ${RELIABILITY.POINTS.expired} points de fiabilité.`,
-                { reservationId: reservation._id.toString(), type: 'job_expired_warning' }
-            );
-        }
 
         console.log(`   📱 Worker ${worker.email} notifié`);
 
@@ -378,7 +355,6 @@ async function notifyWorkerJobExpired(reservation) {
 
 /**
  * Envoie des rappels aux déneigeurs pour les jobs approchant de leur deadline.
- * Utilise des insertions batch (insertMany) pour optimiser les performances.
  * @returns {Promise<number>} Nombre de rappels envoyés
  */
 async function sendDeadlineReminders() {
@@ -397,56 +373,23 @@ async function sendDeadlineReminders() {
         { $set: { 'dispatch.deadlineReminderSentAt': now } },
     );
 
-    // Préparer toutes les notifications en batch
-    const notificationsToCreate = jobsWithWorkers.map(job => {
-        const worker = job.workerId;
+    // Une notification par travail, avec push si le deneigeur l'accepte
+    await Promise.allSettled(jobsWithWorkers.map((job) => {
         const minutesLeft = Math.floor((job.deadlineTime - now) / (1000 * 60));
         const clientName = job.userId?.firstName || 'le client';
         const vehicleName = job.vehicle ? `${job.vehicle.make || ''} ${job.vehicle.model || ''}`.trim() : 'le véhicule';
-
-        return {
-            userId: worker._id,
+        return Notification.createNotification({
+            userId: job.workerId._id,
             type: 'deadline_reminder',
             reservationId: job._id,
             title: `⏰ ${minutesLeft} min restantes - Action requise`,
             message: `Il vous reste ${minutesLeft} minutes pour compléter le déneigement de ${vehicleName} pour ${clientName}. Sans début du travail, le job sera annulé et ${RELIABILITY.POINTS.expired} points de fiabilité seront comptés.`,
-            metadata: {
-                reservationId: job._id,
-                type: 'deadline_reminder',
-                minutesLeft,
-            },
-        };
-    });
+            priority: 'high',
+            metadata: { minutesLeft },
+        }).catch((err) => console.error('Rappel non envoyé:', err.message));
+    }));
 
-    // Insertion batch des notifications (1 seule requête DB)
-    try {
-        await Notification.insertMany(notificationsToCreate, { ordered: false });
-    } catch (error) {
-        console.error('Erreur batch insertion notifications:', error.message);
-    }
-
-    // Envoyer les push notifications en parallèle (non-bloquant)
-    const pushPromises = jobsWithWorkers
-        .filter(job => job.workerId?.fcmToken)
-        .map(job => {
-            const worker = job.workerId;
-            const minutesLeft = Math.floor((job.deadlineTime - now) / (1000 * 60));
-            const clientName = job.userId?.firstName || 'le client';
-
-            return sendPushNotification(
-                worker.fcmToken,
-                `⏰ ${minutesLeft} min restantes!`,
-                `Terminez le job de ${clientName} rapidement pour éviter l'annulation automatique et des points de fiabilité.`,
-                { reservationId: job._id.toString(), type: 'deadline_reminder', urgent: true }
-            ).catch(err => {
-                console.error(`Push notification error for ${worker.email}:`, err.message);
-            });
-        });
-
-    // Attendre toutes les push notifications en parallèle
-    await Promise.allSettled(pushPromises);
-
-    console.log(`   ⏰ ${jobsWithWorkers.length} rappels envoyes en batch`);
+    console.log(`   ⏰ ${jobsWithWorkers.length} rappels envoyes`);
 
     return jobsWithWorkers.length;
 }

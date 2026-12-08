@@ -462,7 +462,7 @@ router.post('/users/:id/suspend', protect, adminOnly, async (req, res) => {
         await user.save();
 
         // Notifier l'utilisateur
-        await Notification.create({
+        await Notification.createNotification({
             userId: user._id,
             type: 'systemNotification',
             title: 'Compte suspendu',
@@ -513,7 +513,7 @@ router.post('/users/:id/unsuspend', protect, adminOnly, async (req, res) => {
         await user.save();
 
         // Notifier l'utilisateur
-        await Notification.create({
+        await Notification.createNotification({
             userId: user._id,
             type: 'systemNotification',
             title: 'Suspension levée',
@@ -1377,7 +1377,7 @@ router.post('/workers/:id/reset-warnings', protect, adminOnly, async (req, res) 
         await worker.save();
 
         // Notifier le worker
-        await Notification.create({
+        await Notification.createNotification({
             userId: worker._id,
             type: 'systemNotification',
             title: 'Avertissements reinitialises',

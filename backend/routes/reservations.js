@@ -1069,7 +1069,7 @@ const cancelByClient = async (req, res) => {
         // Les notifications ne doivent jamais faire echouer une annulation
         // deja enregistree (et deja remboursee)
         if (workerId) {
-            await safeNotify(() => Notification.create({
+            await safeNotify(() => Notification.createNotification({
                 userId: workerId,
                 type: 'reservationCancelled',
                 title: '❌ Réservation annulée par le client',
@@ -1088,7 +1088,7 @@ const cancelByClient = async (req, res) => {
             }), 'reservationCancelled:worker');
         }
 
-        await safeNotify(() => Notification.create({
+        await safeNotify(() => Notification.createNotification({
             userId: req.user.id,
             type: 'reservationCancelled',
             title: 'Réservation annulée',
@@ -1233,18 +1233,15 @@ router.post('/:id/rate', protect, async (req, res) => {
             );
 
             // Envoyer une notification au déneigeur
-            await Notification.create({
+            await Notification.createNotification({
                 userId: worker._id,
                 type: 'rating',
                 title: 'Nouvelle évaluation',
                 message: `Vous avez reçu une note de ${rating}/5${review ? ' avec un commentaire' : ''}.`,
                 priority: 'normal',
-                data: {
-                    reservationId: reservation._id,
-                    rating,
-                    hasReview: !!review,
-                },
-            });
+                reservationId: reservation._id,
+                metadata: { rating, hasReview: !!review },
+            }).catch((err) => console.error('⚠️ Notification d’évaluation non envoyée:', err.message));
 
             console.log(`⭐ Nouvelle note: ${rating}/5 pour ${worker.firstName} ${worker.lastName}. Moyenne: ${worker.workerProfile.averageRating}`);
         }

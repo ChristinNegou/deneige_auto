@@ -213,7 +213,7 @@ async function handlePaymentIntentSucceeded(paymentIntent) {
 
         // Notifier le client
         if (reservation.userId) {
-            await Notification.create({
+            await Notification.createNotification({
                 userId: reservation.userId,
                 type: 'payment_success',
                 title: 'Paiement confirmé',
@@ -254,7 +254,7 @@ async function handlePaymentIntentFailed(paymentIntent) {
 
     // Notifier le client
     if (reservation.userId) {
-        await Notification.create({
+        await Notification.createNotification({
             userId: reservation.userId,
             type: 'payment_failed',
             title: 'Échec du paiement',
@@ -286,7 +286,7 @@ async function handleAccountUpdated(account) {
     if (!wasReady && worker.workerProfile.stripeConnectReady) {
         console.log(`✅ Worker ${worker._id} Stripe Connect account is now active`);
 
-        await Notification.create({
+        await Notification.createNotification({
             userId: worker._id,
             type: 'stripe_connect_ready',
             title: 'Compte de paiement activé',
@@ -360,7 +360,7 @@ async function handleTransferFailed(transfer) {
 
     // Notifier le worker
     if (reservation.workerId) {
-        await Notification.create({
+        await Notification.createNotification({
             userId: reservation.workerId,
             type: 'payout_failed',
             title: 'Échec du transfert',
@@ -403,7 +403,7 @@ async function handleDisputeCreated(dispute) {
 
     // Notifier le worker si applicable
     if (reservation.workerId) {
-        await Notification.create({
+        await Notification.createNotification({
             userId: reservation.workerId,
             type: 'dispute_created',
             title: 'Litige ouvert',
@@ -457,7 +457,7 @@ async function handleDisputeClosed(dispute) {
 
         // Notifier le worker
         if (reservation.workerId) {
-            await Notification.create({
+            await Notification.createNotification({
                 userId: reservation.workerId,
                 type: 'dispute_won',
                 title: 'Litige résolu',

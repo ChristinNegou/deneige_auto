@@ -5,6 +5,9 @@ import '../../../core/di/injection_container.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../auth/presentation/bloc/auth_bloc.dart';
 import '../../auth/presentation/bloc/auth_state.dart';
+import '../../auth/domain/entities/user.dart';
+import '../../snow_worker/data/datasources/worker_remote_datasource.dart';
+import '../../snow_worker/domain/entities/worker_job.dart';
 import '../../chat/presentation/bloc/chat_bloc.dart';
 import '../../chat/presentation/pages/chat_screen.dart';
 import '../data/models/notification_model.dart';
@@ -61,6 +64,15 @@ class NotificationNavigationService {
       return;
     }
 
+    // Deneigeur : ses notifications liees a un travail ouvrent ce travail
+    // (l'ecran reservation est celui du client et ne le trouverait pas)
+    if (_isWorker(context) &&
+        notification.type != NotificationType.urgentRequest &&
+        (notification.reservationId ?? '').isNotEmpty) {
+      await _openWorkerJob(context, notification);
+      return;
+    }
+
     // Traitement spécial pour les notifications système (support, etc.)
     if (notification.type == NotificationType.systemNotification) {
       _showNotificationDetails(context, notification);
@@ -82,6 +94,36 @@ class NotificationNavigationService {
     }
 
     Navigator.of(context).pushNamed(route, arguments: arguments);
+  }
+
+  bool _isWorker(BuildContext context) {
+    try {
+      final state = context.read<AuthBloc>().state;
+      return state is AuthAuthenticated &&
+          state.user.role == UserRole.snowWorker;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Ouvre le travail en cours concerne ; un travail termine ou annule
+  /// n'est plus dans la liste : on affiche alors le texte de la notification.
+  Future<void> _openWorkerJob(
+      BuildContext context, AppNotification notification) async {
+    WorkerJob? job;
+    try {
+      final jobs = await sl<WorkerRemoteDataSource>().getMyJobs();
+      job = jobs.where((j) => j.id == notification.reservationId).firstOrNull;
+    } catch (_) {
+      job = null;
+    }
+    if (!context.mounted) return;
+    if (job != null) {
+      Navigator.of(context)
+          .pushNamed(AppRoutes.workerJobDetails, arguments: job);
+    } else {
+      _showNotificationDetails(context, notification);
+    }
   }
 
   /// Affiche les détails complets d'une notification système
