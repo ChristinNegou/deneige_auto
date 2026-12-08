@@ -153,11 +153,18 @@ export interface VerificationDetail {
     status: string;
     documents?: Record<'idFront' | 'idBack' | 'selfie', { url?: string } | undefined>;
     aiAnalysis?: {
-      confidence?: number;
       recommendation?: string;
+      summary?: string | null;
+      overallScore?: number;
+      faceMatchScore?: number;
+      documentAuthenticityScore?: number;
+      livenessScore?: number;
       issues?: string[];
-      extractedData?: Record<string, unknown>;
-      faceMatch?: { score?: number; match?: boolean };
+      accountName?: string;
+      nameMatches?: boolean | null;
+      documentExpired?: boolean | null;
+      extractedData?: { documentType?: string; fullName?: string | null; expiryDate?: string | null };
+      analyzedAt?: string;
     };
     decision?: { result?: string; decidedAt?: string; reason?: string | null; adminNotes?: string | null };
     submittedAt?: string;

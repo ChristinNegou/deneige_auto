@@ -479,6 +479,13 @@ const userSchema = new mongoose.Schema({
                     fullName: String,
                     expiryDate: String,
                 },
+                // Ce que l'IA conseille ; elle ne refuse jamais seule
+                recommendation: String,
+                summary: String,
+                // Nom du compte au moment de l'analyse, et s'il correspond a la piece
+                accountName: String,
+                nameMatches: { type: Boolean, default: null },
+                documentExpired: { type: Boolean, default: null },
                 analyzedAt: Date,
                 modelVersion: String,
             },

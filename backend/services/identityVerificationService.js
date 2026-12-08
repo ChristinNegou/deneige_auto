@@ -77,6 +77,10 @@ RÉPONDS UNIQUEMENT EN JSON VALIDE:
     "fullName": "Nom complet extrait ou null",
     "expiryDate": "YYYY-MM-DD ou null si non visible"
   },
+  "nameMatch": {
+    "matches": true/false/null,
+    "notes": "explication courte (null si le nom n'est pas lisible)"
+  },
   "faceMatch": {
     "score": 0-100,
     "samePerson": true/false,
@@ -95,6 +99,7 @@ RÉPONDS UNIQUEMENT EN JSON VALIDE:
 CRITÈRES DE DÉCISION:
 - approve: Score global > 80, document valide, même personne avec haute confiance
 - reject: Document invalide/illisible, visages différents, photo fake
+- manual_review aussi si le nom sur la pièce ne correspond pas au nom du compte (variantes, accents et deuxièmes prénoms acceptés)
 - manual_review: Cas ambigus, score entre 50-80, doutes sur l'authenticité`;
 
 // --- Analyse IA principale ---
@@ -125,6 +130,10 @@ async function analyzeIdentityDocuments(userId) {
   if (!documents?.idFront?.url || !documents?.selfie?.url) {
     throw new Error('Documents manquants');
   }
+  // Ce dossier precis : si l'admin tranche ou si un nouveau dossier arrive
+  // pendant l'analyse, le resultat de l'IA ne l'ecrase pas
+  const submittedAt = user.workerProfile?.identityVerification?.submittedAt || null;
+  const accountName = `${user.firstName || ''} ${user.lastName || ''}`.trim();
 
   // Préparer les images
   const idFrontData = await imageUrlToBase64(documentUrl(documents.idFront));
@@ -182,10 +191,10 @@ async function analyzeIdentityDocuments(userId) {
     },
   });
 
-  // Prompt
+  // Prompt (avec le nom du compte a comparer)
   content.push({
     type: 'text',
-    text: VERIFICATION_PROMPT,
+    text: `${VERIFICATION_PROMPT}\n\nNOM DU COMPTE À COMPARER AVEC LA PIÈCE: ${accountName || 'inconnu'}`,
   });
 
   try {
@@ -225,8 +234,16 @@ async function analyzeIdentityDocuments(userId) {
       };
     }
 
+    const documentExpired = isDocumentExpired(analysis.extractedInfo?.expiryDate);
+    const nameMatches = typeof analysis.nameMatch?.matches === 'boolean' ? analysis.nameMatch.matches : null;
+
     // Construire le résultat
     const aiAnalysis = {
+      recommendation: analysis.recommendation || 'manual_review',
+      summary: analysis.summary || null,
+      accountName,
+      nameMatches,
+      documentExpired,
       faceMatchScore: analysis.faceMatch?.score || 0,
       documentAuthenticityScore: analysis.documentAuthenticity?.score || 0,
       livenessScore: analysis.liveness?.score || 0,
@@ -249,7 +266,13 @@ async function analyzeIdentityDocuments(userId) {
     let newStatus = 'pending';
     let decision = null;
 
-    if (analysis.recommendation === 'approve' && analysis.overallScore >= autoApproveThreshold) {
+    // Approbation automatique seulement pour un dossier sans aucun doute :
+    // bon score, nom du compte sur la piece, piece valide. L'IA ne refuse
+    // jamais seule (un refus coute une tentative) : un admin tranche.
+    if (analysis.recommendation === 'approve'
+      && analysis.overallScore >= autoApproveThreshold
+      && nameMatches === true
+      && documentExpired === false) {
       newStatus = 'approved';
       decision = {
         result: 'approved',
@@ -257,16 +280,7 @@ async function analyzeIdentityDocuments(userId) {
         decidedAt: new Date(),
         reason: analysis.summary,
       };
-    } else if (analysis.recommendation === 'reject') {
-      newStatus = 'rejected';
-      decision = {
-        result: 'rejected',
-        decidedBy: 'auto',
-        decidedAt: new Date(),
-        reason: analysis.summary,
-      };
     }
-    // Si manual_review ou score insuffisant, reste en pending
 
     // Mettre à jour l'utilisateur
     const updateData = {
@@ -278,15 +292,22 @@ async function analyzeIdentityDocuments(userId) {
       updateData['workerProfile.identityVerification.decision'] = decision;
       if (newStatus === 'approved') {
         updateData['workerProfile.identityVerification.verifiedAt'] = new Date();
-        // Expiration dans 1 an
-        const expiryDays = parseInt(process.env.IDENTITY_EXPIRY_DAYS) || 365;
-        updateData['workerProfile.identityVerification.expiresAt'] = new Date(
-          Date.now() + expiryDays * 24 * 60 * 60 * 1000
-        );
+        updateData['workerProfile.identityVerification.expiresAt'] = verificationExpiry(aiAnalysis.extractedData.expiryDate);
       }
     }
 
-    await User.findByIdAndUpdate(userId, { $set: updateData });
+    const saved = await User.updateOne(
+      {
+        _id: userId,
+        'workerProfile.identityVerification.status': 'pending',
+        'workerProfile.identityVerification.submittedAt': submittedAt,
+      },
+      { $set: updateData },
+    );
+    if (!saved.modifiedCount) {
+      // Tranche ou remplace pendant l'analyse : on n'y touche plus
+      return { status: 'unchanged', aiAnalysis, decision: null, recommendation: analysis.recommendation };
+    }
 
     // Envoyer notification
     await sendVerificationNotification(userId, newStatus, decision?.reason);
@@ -359,6 +380,31 @@ async function sendVerificationNotification(userId, status, reason) {
  * @param {string} [notes] - Notes internes de l'administrateur
  * @returns {Promise<Object>} { success, status }
  */
+/**
+ * Fin de la verification : 1 an (IDENTITY_EXPIRY_DAYS), ou plus tot si la
+ * piece expire avant. Une date de piece passee ou illisible est ignoree
+ * (l'admin qui approuve a juge la piece valable).
+ */
+function verificationExpiry(documentExpiryDate) {
+  const expiryDays = parseInt(process.env.IDENTITY_EXPIRY_DAYS) || 365;
+  const oneYear = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
+  const documentEnd = parseDocumentDate(documentExpiryDate);
+  return documentEnd && documentEnd > new Date() && documentEnd < oneYear ? documentEnd : oneYear;
+}
+
+/** Date YYYY-MM-DD de la piece (fin de journee), ou null. */
+function parseDocumentDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T23:59:59`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Piece expiree : true / false, ou null si la date n'est pas lisible. */
+function isDocumentExpired(value) {
+  const date = parseDocumentDate(value);
+  return date ? date < new Date() : null;
+}
+
 async function processAdminDecision(userId, adminId, decision, reason, notes) {
   const user = await User.findById(userId);
   if (!user || user.role !== 'snowWorker') {
@@ -383,9 +429,8 @@ async function processAdminDecision(userId, adminId, decision, reason, notes) {
 
   if (decision === 'approved') {
     updateData['workerProfile.identityVerification.verifiedAt'] = new Date();
-    const expiryDays = parseInt(process.env.IDENTITY_EXPIRY_DAYS) || 365;
-    updateData['workerProfile.identityVerification.expiresAt'] = new Date(
-      Date.now() + expiryDays * 24 * 60 * 60 * 1000
+    updateData['workerProfile.identityVerification.expiresAt'] = verificationExpiry(
+      user.workerProfile?.identityVerification?.aiAnalysis?.extractedData?.expiryDate,
     );
   }
 
@@ -488,6 +533,8 @@ module.exports = {
   processAdminDecision,
   canResubmit,
   isVerificationExpired,
+  verificationExpiry,
+  isDocumentExpired,
   getVerificationStats,
   sendVerificationNotification,
 };

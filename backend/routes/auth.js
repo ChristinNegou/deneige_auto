@@ -521,6 +521,19 @@ router.put('/update-profile', protect, validateUpdateProfile, async (req, res) =
     try {
         const { firstName, lastName, phoneNumber, photoUrl } = req.body;
 
+        // Deneigeur verifie : son nom est celui de sa piece d'identite
+        const verification = req.user.workerProfile?.identityVerification;
+        const verified = req.user.role === 'snowWorker' && verification?.status === 'approved';
+        const nameChanged = (firstName !== undefined && firstName.trim() !== (req.user.firstName || ''))
+            || (lastName !== undefined && lastName.trim() !== (req.user.lastName || ''));
+        if (verified && nameChanged) {
+            return res.status(400).json({
+                success: false,
+                code: 'NAME_LOCKED',
+                message: 'Votre nom est vérifié avec votre pièce d’identité. Contactez le support pour le modifier.',
+            });
+        }
+
         // Un nouveau numero passe par le code SMS (/phone/send-change-code)
         if (phoneNumber && formatPhoneNumber(phoneNumber) !== (req.user.phoneNumber ? formatPhoneNumber(req.user.phoneNumber) : null)) {
             return res.status(400).json({
