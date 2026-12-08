@@ -21,8 +21,13 @@ class AppConfig {
   static String get adminWebUrl =>
       Uri.parse(apiBaseUrl).replace(path: '/admin').toString();
 
+  /// URL de l'API forcee au lancement, prioritaire sur l'environnement :
+  /// flutter run --dart-define=API_URL=http://192.168.4.37:3000/api
+  static const String _apiUrlOverride = String.fromEnvironment('API_URL');
+
   /// Retourne l'URL de base de l'API selon l'environnement actif.
   static String get apiBaseUrl {
+    if (_apiUrlOverride.isNotEmpty) return _apiUrlOverride;
     switch (environment) {
       case 'production':
         return 'https://deneigeauto-production.up.railway.app/api';
@@ -30,7 +35,8 @@ class AppConfig {
         return 'https://staging-api.deneige-auto.com/v1';
       default:
         // Pour téléphone physique, utilisez l'adresse IP locale du PC
-        return 'http://192.168.40.228:3000/api';
+        // (ou passez --dart-define=API_URL=... si elle change).
+        return 'http://192.168.4.37:3000/api';
     }
   }
 
