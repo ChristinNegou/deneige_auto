@@ -364,6 +364,7 @@ Future<void> initializeDependencies() async {
         markAllAsRead: sl(),
         deleteNotification: sl(),
         clearAllNotifications: sl(),
+        liveNotifications: sl<SocketService>().notifications,
       ));
 
   // --- BLoCs : Deneigeur (Snow Worker) ---

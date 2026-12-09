@@ -4,44 +4,59 @@ import { Gavel } from 'lucide-react';
 import { Badge, Card, DataTable, EmptyState, ErrorState, PageHeader, Pager, Select, Spinner } from '../components/ui';
 import type { Column } from '../components/ui';
 import { api } from '../lib/api';
-import { formatMoney, formatRelative, fullName } from '../lib/format';
+import { formatDateTime, formatMoney, formatRelative, fullName } from '../lib/format';
 import { disputeStatus, disputeType, priority } from '../lib/labels';
 import { useListParams } from '../lib/useListParams';
-import type { Dispute, Pagination } from '../types';
+import type { DisputeGroup, Pagination } from '../types';
 
-const columns: Column<Dispute>[] = [
+/** Types distincts d'un dossier, dans l'ordre d'ouverture. */
+const typesOf = (g: DisputeGroup) => [...new Set(g.disputes.map((d) => disputeType[d.type] ?? d.type))];
+
+const columns: Column<DisputeGroup>[] = [
   {
-    header: 'Litige',
-    cell: (d) => (
+    header: 'Réservation',
+    cell: (g) => (
       <div>
-        <p className="font-bold">{disputeType[d.type] ?? d.type}</p>
-        <p className="text-xs text-slate-2">Ouvert {formatRelative(d.createdAt)}</p>
+        <p className="font-bold">{g.reservation.address ?? 'Adresse inconnue'}</p>
+        <p className="text-xs text-slate-2">
+          {fullName(g.reservation.client)} · {fullName(g.reservation.worker)}
+          {g.reservation.departureTime ? ` · ${formatDateTime(g.reservation.departureTime)}` : ''}
+        </p>
       </div>
     ),
   },
   {
-    header: 'Plaignant → défendeur',
-    cell: (d) => (
-      <span className="text-slate-2">
-        {fullName(d.claimant?.user)} → {fullName(d.respondent?.user)}
-      </span>
+    header: 'Litiges',
+    cell: (g) => (
+      <div>
+        <p className="font-bold">
+          {g.count} {g.count > 1 ? 'litiges' : 'litige'}
+          {g.openCount > 0 && g.openCount < g.count && <span className="font-normal text-slate-2"> · {g.openCount} en cours</span>}
+        </p>
+        <p className="text-xs text-slate-2">{typesOf(g).join(', ')}</p>
+      </div>
     ),
   },
   {
     header: 'Priorité',
-    cell: (d) => {
-      const p = priority(d.priority);
+    cell: (g) => {
+      const p = priority(g.priority);
       return <Badge tone={p.tone}>{p.label}</Badge>;
     },
   },
   {
     header: 'Statut',
-    cell: (d) => {
-      const s = disputeStatus(d.status);
-      return <Badge tone={s.tone}>{s.label}</Badge>;
+    cell: (g) => {
+      const s = disputeStatus(g.status);
+      return (
+        <div>
+          <Badge tone={s.tone}>{s.label}</Badge>
+          {g.nextDeadline && <p className="mt-1 text-xs text-slate-2">Échéance {formatRelative(g.nextDeadline)}</p>}
+        </div>
+      );
     },
   },
-  { header: 'Payé', align: 'right', cell: (d) => <span className="tabular font-extrabold">{formatMoney(d.reservation?.totalPrice)}</span> },
+  { header: 'Payé', align: 'right', cell: (g) => <span className="tabular font-extrabold">{formatMoney(g.reservation.totalPrice)}</span> },
 ];
 
 export function DisputesPage() {
@@ -49,17 +64,21 @@ export function DisputesPage() {
   const { values, page, set } = useListParams(['status', 'type', 'priority'] as const);
 
   const query = useQuery({
-    queryKey: ['disputes', values, page],
+    queryKey: ['disputes', 'groups', values, page],
     queryFn: () =>
-      api<{ disputes: Dispute[]; pagination: Pagination }>('/disputes/admin/all', {
+      api<{ groups: DisputeGroup[]; pagination: Pagination }>('/disputes/admin/by-reservation', {
         query: { page, limit: 20, ...values },
       }),
     placeholderData: keepPreviousData,
   });
 
+  // Un seul litige : on l'ouvre directement ; sinon le dossier de la reservation
+  const open = (g: DisputeGroup) =>
+    navigate(g.count === 1 ? `/disputes/${g.disputes[0]._id}` : `/disputes/reservation/${g.reservation._id}`);
+
   return (
     <>
-      <PageHeader title="Litiges" subtitle="Plaintes entre clients et déneigeurs, à examiner et trancher." />
+      <PageHeader title="Litiges" subtitle="Une ligne par réservation : tous ses litiges et signalements réunis, les plus urgents en premier." />
       <Card padded={false}>
         <div className="flex flex-wrap gap-3 border-b border-line/70 px-5 py-3">
           <Select value={values.status} onChange={(e) => set('status', e.target.value)} aria-label="Statut" className="w-48">
@@ -92,9 +111,9 @@ export function DisputesPage() {
           <Spinner />
         ) : query.error ? (
           <ErrorState error={query.error} onRetry={() => query.refetch()} />
-        ) : query.data?.disputes.length ? (
+        ) : query.data?.groups.length ? (
           <>
-            <DataTable columns={columns} rows={query.data.disputes} rowKey={(d) => d._id} onRowClick={(d) => navigate(`/disputes/${d._id}`)} />
+            <DataTable columns={columns} rows={query.data.groups} rowKey={(g) => g.reservation._id} onRowClick={open} />
             <Pager page={page} pages={query.data.pagination.pages ?? 1} total={query.data.pagination.total} onPage={(p) => set('page', p)} />
           </>
         ) : (

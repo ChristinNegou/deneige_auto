@@ -5369,4 +5369,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String edit_addressLimit(int max) {
     return 'You can move the service up to $max km from the original address.';
   }
+
+  @override
+  String get disputeD_teamThread => 'Messages with the team';
+
+  @override
+  String get disputeD_teamThreadHint =>
+      'Only you and the Déneige Auto team can see these messages.';
+
+  @override
+  String get disputeD_fromTeam => 'Déneige Auto team';
+
+  @override
+  String get disputeD_fromMe => 'You';
+
+  @override
+  String get disputeD_writeToTeam => 'Write to the team…';
+
+  @override
+  String get disputeD_send => 'Send';
+
+  @override
+  String get disputeD_messageNotSent =>
+      'Your message could not be sent. Please try again.';
 }

@@ -130,6 +130,21 @@ class _DisputeDetailsPageState extends State<DisputeDetailsPage> {
     }
   }
 
+  /// Message a l'equipe ; renvoie vrai s'il est parti.
+  Future<bool> _sendMessage(String text) async {
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      await _disputeService.sendMessage(
+          disputeId: widget.disputeId, text: text);
+      await _loadDispute();
+      return true;
+    } catch (e) {
+      _notify(disputeErrorMessage(e, l10n.disputeD_messageNotSent),
+          error: true);
+      return false;
+    }
+  }
+
   void _showPhotos(List<DisputePhoto> photos, int initialIndex) {
     Navigator.push(
       context,
@@ -244,6 +259,15 @@ class _DisputeDetailsPageState extends State<DisputeDetailsPage> {
       _buildResponse(l10n, d, iAmRespondent),
       const SizedBox(height: 16),
       _buildDecision(l10n, d, me),
+      if (d.messages.isNotEmpty || d.canMessageTeam) ...[
+        const SizedBox(height: 16),
+        _TeamThread(
+          messages: d.messages,
+          canWrite: d.canMessageTeam,
+          formatDate: _date,
+          onSend: _sendMessage,
+        ),
+      ],
       const SizedBox(height: 20),
       ..._buildActions(l10n, d),
     ];
@@ -561,6 +585,127 @@ class _AppealDialogState extends State<_AppealDialog> {
           child: Text(l10n.dispute_submitAppeal),
         ),
       ],
+    );
+  }
+}
+
+/// Echanges avec l'equipe : messages recus (equipe) et envoyes, puis un
+/// champ pour repondre tant que le litige n'est pas termine.
+class _TeamThread extends StatefulWidget {
+  final List<DisputeMessage> messages;
+  final bool canWrite;
+  final String Function(DateTime) formatDate;
+  final Future<bool> Function(String text) onSend;
+
+  const _TeamThread({
+    required this.messages,
+    required this.canWrite,
+    required this.formatDate,
+    required this.onSend,
+  });
+
+  @override
+  State<_TeamThread> createState() => _TeamThreadState();
+}
+
+class _TeamThreadState extends State<_TeamThread> {
+  final _controller = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    final sent = await widget.onSend(text);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (sent) _controller.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return _Section(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.disputeD_teamThread, style: AppTheme.headlineSmall),
+          const SizedBox(height: 2),
+          Text(l10n.disputeD_teamThreadHint,
+              style:
+                  AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary)),
+          for (final m in widget.messages) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: m.fromTeam ? AppTheme.background : AppTheme.surface,
+                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${m.fromTeam ? l10n.disputeD_fromTeam : l10n.disputeD_fromMe} · ${widget.formatDate(m.createdAt)}',
+                    style: AppTheme.bodySmall.copyWith(
+                      color: AppTheme.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(m.text,
+                      style: AppTheme.bodyMedium
+                          .copyWith(color: AppTheme.textPrimary, height: 1.4)),
+                ],
+              ),
+            ),
+          ],
+          if (widget.canWrite) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _controller,
+              minLines: 2,
+              maxLines: 5,
+              maxLength: 2000,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                hintText: l10n.disputeD_writeToTeam,
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed:
+                    _controller.text.trim().isEmpty || _sending ? null : _send,
+                icon: _sending
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.send_rounded, size: 18),
+                label: Text(l10n.disputeD_send),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

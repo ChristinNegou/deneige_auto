@@ -2472,5 +2472,12 @@
   "edit_addressTooFar": "Cette adresse est à {distance} km de l'adresse d'origine (maximum {max} km). Pour un autre secteur, annulez cette réservation et créez-en une nouvelle.",
   "@edit_addressTooFar": {"placeholders": {"distance": {"type": "int"}, "max": {"type": "int"}}},
   "edit_addressLimit": "Vous pouvez déplacer le service jusqu'à {max} km de l'adresse d'origine.",
-  "@edit_addressLimit": {"placeholders": {"max": {"type": "int"}}}
+  "@edit_addressLimit": {"placeholders": {"max": {"type": "int"}}},
+  "disputeD_teamThread": "Échanges avec l'équipe",
+  "disputeD_teamThreadHint": "Seuls vous et l'équipe Déneige Auto voyez ces messages.",
+  "disputeD_fromTeam": "Équipe Déneige Auto",
+  "disputeD_fromMe": "Vous",
+  "disputeD_writeToTeam": "Écrire à l'équipe…",
+  "disputeD_send": "Envoyer",
+  "disputeD_messageNotSent": "Votre message n'a pas pu être envoyé. Réessayez."
 }

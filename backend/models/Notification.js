@@ -112,6 +112,16 @@ notificationSchema.statics.createNotification = async function(data) {
     const notification = new this(data);
     await notification.save();
 
+    // L'app connectee met sa liste et son compteur a jour tout de suite
+    require('../services/realtime').emitToUser(String(data.userId), 'notification:new', {
+        id: notification._id.toString(),
+        type: notification.type,
+        title: notification.title,
+        message: notification.message,
+        metadata: notification.metadata,
+        createdAt: notification.createdAt,
+    });
+
     // Envoyer une push notification si l'utilisateur a un token FCM
     try {
         const User = mongoose.model('User');

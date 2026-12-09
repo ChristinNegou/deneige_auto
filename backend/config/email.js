@@ -192,7 +192,41 @@ const sendPasswordResetEmail = async (user, resetToken) => {
     console.log('[OK] Email de réinitialisation traité');
 };
 
+const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+/**
+ * Courriel simple qui double une notification importante (litige, message
+ * de l'equipe). Le texte est echappe ; les sauts de ligne sont gardes.
+ * @param {{email: string, firstName?: string}} user
+ * @param {{subject: string, heading: string, body: string, footnote?: string}} content
+ */
+const sendNotificationEmail = async (user, { subject, heading, body, footnote }) => {
+    const paragraphs = String(body || '')
+        .split(/\n{2,}/)
+        .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+        .join('');
+    const html = `<!DOCTYPE html>
+<html><body style="font-family: Arial, sans-serif; line-height: 1.6; color: #1F2937; background: #F4F6F8; padding: 20px;">
+  <div style="max-width: 600px; margin: 0 auto; background: #ffffff; padding: 28px; border-radius: 10px;">
+    <p style="color: #1E3A8A; font-weight: bold; margin: 0 0 4px;">Déneige Auto</p>
+    <h2 style="color: #0F1B2D; margin: 0 0 20px;">${escapeHtml(heading)}</h2>
+    <p>Bonjour ${escapeHtml(user.firstName || '')},</p>
+    ${paragraphs}
+    <p style="margin-top: 24px;">Ouvrez l'application Déneige Auto pour voir le détail et répondre.</p>
+    ${footnote ? `<p style="color: #6B7280; font-size: 12px; margin-top: 24px;">${escapeHtml(footnote)}</p>` : ''}
+  </div>
+</body></html>`;
+    return sendEmail({ email: user.email, subject, html });
+};
+
 module.exports = {
     sendEmail,
     sendPasswordResetEmail,
+    sendNotificationEmail,
+    escapeHtml,
 };

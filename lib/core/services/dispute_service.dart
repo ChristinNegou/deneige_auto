@@ -147,6 +147,41 @@ class DisputeAIAnalysis {
   }
 }
 
+/// Message entre l'equipe et l'utilisateur, dans le fil de ce litige.
+/// Chaque partie ne recoit que son propre fil.
+class DisputeMessage {
+  final String id;
+
+  /// 'admin', 'client' ou 'worker'
+  final String authorRole;
+  final String text;
+  final DateTime createdAt;
+
+  const DisputeMessage({
+    required this.id,
+    required this.authorRole,
+    required this.text,
+    required this.createdAt,
+  });
+
+  bool get fromTeam => authorRole == 'admin';
+
+  factory DisputeMessage.fromJson(Map<String, dynamic> json) => DisputeMessage(
+        id: (json['_id'] ?? json['id'] ?? '').toString(),
+        authorRole: json['authorRole'] ?? 'admin',
+        text: json['text'] ?? '',
+        createdAt: DateTime.tryParse(json['createdAt'] ?? '')?.toLocal() ??
+            DateTime.now(),
+      );
+
+  static List<DisputeMessage> listFrom(dynamic json) => json is List
+      ? json
+          .whereType<Map>()
+          .map((m) => DisputeMessage.fromJson(Map<String, dynamic>.from(m)))
+          .toList()
+      : const [];
+}
+
 /// Modèle de litige
 class Dispute {
   final String id;
@@ -169,6 +204,9 @@ class Dispute {
   final List<DisputePhoto> responsePhotos;
   final DisputeAIAnalysis? aiAnalysis;
 
+  /// Echanges avec l'equipe (fil de l'utilisateur connecte seulement).
+  final List<DisputeMessage> messages;
+
   Dispute({
     required this.id,
     required this.type,
@@ -188,6 +226,7 @@ class Dispute {
     this.evidencePhotos = const [],
     this.responsePhotos = const [],
     this.aiAnalysis,
+    this.messages = const [],
   });
 
   factory Dispute.fromJson(Map<String, dynamic> json) {
@@ -218,7 +257,12 @@ class Dispute {
       id: json['_id'] ?? json['id'] ?? '',
       type: DisputeType.fromValue(json['type'] ?? 'other'),
       status: DisputeStatus.fromValue(json['status'] ?? 'open'),
-      reservationId: json['reservation']?['_id'] ?? json['reservation'] ?? '',
+      // Reservation remplie par le serveur (objet) ou simple identifiant
+      reservationId: (json['reservation'] is Map
+                  ? json['reservation']['_id']
+                  : json['reservation'])
+              ?.toString() ??
+          '',
       description: json['description'] ?? '',
       claimedAmount: (json['claimedAmount'] ?? 0).toDouble(),
       priority: json['priority'] ?? 'medium',
@@ -237,6 +281,7 @@ class Dispute {
       evidencePhotos: evidencePhotos,
       responsePhotos: responsePhotos,
       aiAnalysis: aiAnalysis,
+      messages: DisputeMessage.listFrom(json['messages']),
     );
   }
 
@@ -249,6 +294,10 @@ class Dispute {
       status == DisputeStatus.open || status == DisputeStatus.pendingResponse;
 
   bool get canAppeal => status == DisputeStatus.resolved;
+
+  /// On peut ecrire a l'equipe tant que le litige n'est pas termine.
+  bool get canMessageTeam =>
+      status != DisputeStatus.resolved && status != DisputeStatus.closed;
 
   bool get hasResponse => response != null && response!['text'] != null;
 
@@ -400,6 +449,18 @@ class DisputeService {
       },
     );
     return response.data;
+  }
+
+  /// Ecrire a l'equipe dans son fil ; renvoie le fil a jour.
+  Future<List<DisputeMessage>> sendMessage({
+    required String disputeId,
+    required String text,
+  }) async {
+    final response = await _dio.post(
+      '/disputes/$disputeId/messages',
+      data: {'text': text},
+    );
+    return DisputeMessage.listFrom(response.data['messages']);
   }
 
   /// Ajouter des preuves à un litige

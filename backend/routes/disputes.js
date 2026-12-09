@@ -31,6 +31,10 @@ const {
     verifyWorkQuality,
     confirmSatisfaction,
     getDisputeTypes,
+    sendAdminMessage,
+    sendPartyMessage,
+    getDisputeGroups,
+    getReservationDisputes,
 } = require('../controllers/disputeController');
 const { disputeEvidenceUpload, handleMulterError } = require('../middleware/fileUpload');
 const { uploadFromBuffer } = require('../config/cloudinary');
@@ -143,6 +147,18 @@ router.post('/confirm-satisfaction/:reservationId', protect, authorize('client')
 router.get('/admin/all', protect, authorize('admin'), validateDisputePagination, getAllDisputes);
 
 /**
+ * GET /api/disputes/admin/by-reservation
+ * Litiges regroupes par reservation (une ligne par dossier).
+ */
+router.get('/admin/by-reservation', protect, authorize('admin'), validateDisputePagination, getDisputeGroups);
+
+/**
+ * GET /api/disputes/admin/reservation/:reservationId
+ * Tous les litiges d'une reservation.
+ */
+router.get('/admin/reservation/:reservationId', protect, authorize('admin'), validateMongoId('reservationId'), getReservationDisputes);
+
+/**
  * GET /api/disputes/admin/stats
  * Retourne les statistiques globales des litiges (admin).
  */
@@ -161,6 +177,18 @@ router.post('/:id/resolve', protect, authorize('admin'), validateResolveDispute,
  * Ajoute une note administrative interne à un litige.
  */
 router.post('/:id/admin-note', protect, authorize('admin'), validateMongoId(), addAdminNote);
+
+/**
+ * POST /api/disputes/:id/admin-message
+ * L'equipe ecrit au plaignant, au defendeur ou aux deux.
+ */
+router.post('/:id/admin-message', protect, authorize('admin'), validateMongoId(), sendAdminMessage);
+
+/**
+ * POST /api/disputes/:id/messages
+ * Une partie repond a l'equipe dans son propre fil.
+ */
+router.post('/:id/messages', protect, validateMongoId(), sendPartyMessage);
 
 /**
  * POST /api/disputes/verify-quality/:reservationId

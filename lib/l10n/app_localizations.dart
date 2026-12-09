@@ -9745,6 +9745,48 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Vous pouvez déplacer le service jusqu\'à {max} km de l\'adresse d\'origine.'**
   String edit_addressLimit(int max);
+
+  /// No description provided for @disputeD_teamThread.
+  ///
+  /// In fr, this message translates to:
+  /// **'Échanges avec l\'équipe'**
+  String get disputeD_teamThread;
+
+  /// No description provided for @disputeD_teamThreadHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Seuls vous et l\'équipe Déneige Auto voyez ces messages.'**
+  String get disputeD_teamThreadHint;
+
+  /// No description provided for @disputeD_fromTeam.
+  ///
+  /// In fr, this message translates to:
+  /// **'Équipe Déneige Auto'**
+  String get disputeD_fromTeam;
+
+  /// No description provided for @disputeD_fromMe.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous'**
+  String get disputeD_fromMe;
+
+  /// No description provided for @disputeD_writeToTeam.
+  ///
+  /// In fr, this message translates to:
+  /// **'Écrire à l\'équipe…'**
+  String get disputeD_writeToTeam;
+
+  /// No description provided for @disputeD_send.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyer'**
+  String get disputeD_send;
+
+  /// No description provided for @disputeD_messageNotSent.
+  ///
+  /// In fr, this message translates to:
+  /// **'Votre message n\'a pas pu être envoyé. Réessayez.'**
+  String get disputeD_messageNotSent;
 }
 
 class _AppLocalizationsDelegate

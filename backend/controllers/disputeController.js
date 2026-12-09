@@ -3,7 +3,8 @@ const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { sendPushNotification, sendMulticastNotification } = require('../services/firebaseService');
+const { sendMulticastNotification } = require('../services/firebaseService');
+const { emitToAdmins } = require('../services/realtime');
 const { recoverWorkerShare, restoreWorkerShare } = require('../services/payoutService');
 const { cancelIncident } = require('../services/workerReliabilityService');
 const { cancelExpiredJob } = require('../services/expiredJobsService');
@@ -66,41 +67,52 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
     return R * c;
 };
 
-// Envoyer une notification
-const sendNotification = async (userId, title, body, type, data = {}) => {
+/**
+ * Doubler par courriel les etapes importantes d'un litige (ouverture,
+ * decision, message de l'equipe). Sans cle Resend (tests, poste local), on
+ * s'en passe ; un echec d'envoi ne bloque jamais le litige.
+ */
+const emailUser = async (userId, subject, heading, body) => {
+    if (!(process.env.RESEND_API_KEY || '').trim()) return;
     try {
-        // Créer la notification en base de données
+        const user = await User.findById(userId).select('email firstName');
+        if (!user?.email) return;
+        // Charge a la demande : le module Resend n'est utile qu'a l'envoi
+        const { sendNotificationEmail } = require('../config/email');
+        await sendNotificationEmail(user, {
+            subject,
+            heading,
+            body,
+            footnote: 'Vous recevez ce courriel parce que vous êtes concerné par un litige sur Déneige Auto.',
+        });
+    } catch (error) {
+        console.error('[Dispute] Courriel non envoyé:', error.message);
+    }
+};
+
+/**
+ * Notification d'un litige : enregistree dans l'app, poussee sur le
+ * telephone (FCM), envoyee en direct a l'app connectee (Socket.IO) et, avec
+ * { email: true }, doublee par courriel.
+ */
+const sendNotification = async (userId, title, body, type, data = {}, { email = false } = {}) => {
+    try {
         // Le modele limite le titre a 100 et le message a 500 caracteres
-        const notification = await Notification.create({
+        await Notification.createNotification({
             userId,
             title: title.length > 100 ? `${title.slice(0, 99)}…` : title,
             message: body.length > 500 ? `${body.slice(0, 499)}…` : body,
             type,
+            priority: type === 'dispute' ? 'high' : 'normal',
+            ...(data.reservationId && /^[a-f0-9]{24}$/i.test(String(data.reservationId))
+                && { reservationId: data.reservationId }),
             metadata: data,
         });
-
-        // Envoyer push notification via FCM si l'utilisateur a un token
-        const user = await User.findById(userId).select('fcmToken notificationSettings');
-        if (user?.fcmToken && user.notificationSettings?.pushEnabled !== false) {
-            const result = await sendPushNotification(
-                user.fcmToken,
-                title,
-                body,
-                {
-                    ...data,
-                    notificationId: notification._id.toString(),
-                    type,
-                }
-            );
-
-            // Supprimer le token s'il est invalide
-            if (result?.invalidToken) {
-                await User.findByIdAndUpdate(userId, { fcmToken: null });
-                console.log(`[Dispute] Removed invalid FCM token for user ${userId}`);
-            }
-        }
     } catch (error) {
         console.error('Error sending notification:', error);
+    }
+    if (email) {
+        await emailUser(userId, `${title.replace(/^[^\p{L}\d]+/u, '')} - Déneige Auto`, title.replace(/^[^\p{L}\d]+/u, ''), body);
     }
 };
 
@@ -219,7 +231,9 @@ const applyPenalty = async (userId, penaltyType, reason, adminId = null) => {
         userId,
         penaltyNotification.title,
         penaltyNotification.message,
-        'penalty'
+        'penalty',
+        {},
+        { email: true },
     );
 
     return { penaltyType, suspensionDays, isPermanent };
@@ -747,7 +761,8 @@ exports.reportNoShow = async (req, res) => {
                 'Signalement d\'absence',
                 `${clientName} signale que vous n'êtes pas venu pour le déneigement prévu le ${departureTimeStr}. Donnez votre version dans les ${DEADLINES.response} h depuis vos litiges : un administrateur examinera le dossier avant toute décision.`,
                 'dispute',
-                { disputeId: dispute._id, reservationId, urgent: true }
+                { disputeId: dispute._id, reservationId, urgent: true },
+                { email: true },
             );
         }
 
@@ -956,7 +971,8 @@ exports.createDispute = async (req, res) => {
             '📋 Nouveau litige ouvert contre vous',
             `${claimantRole} ${claimantName} a ouvert un litige pour: ${typeLabel}. Vous avez ${DEADLINES.response}h pour présenter votre version des faits. Consultez l'application pour plus de détails et répondre au litige.`,
             'dispute',
-            { disputeId: dispute._id, reservationId, type }
+            { disputeId: dispute._id, reservationId, type },
+            { email: true },
         );
 
         res.status(201).json({
@@ -1047,6 +1063,12 @@ const partyView = (dispute, userId) => {
             ...(isClient && { totalPrice: r.totalPrice }),
         };
     }
+
+    // Chaque partie ne voit que ses echanges avec l'equipe
+    const side = String(d.claimant?.user?._id || d.claimant?.user) === String(userId) ? 'claimant' : 'respondent';
+    d.messages = (d.messages || [])
+        .filter((m) => m.audience === side)
+        .map(({ _id, authorRole, text, createdAt }) => ({ _id, authorRole, text, createdAt }));
 
     delete d.adminNotes;
     delete d.aiAnalysis;
@@ -1740,14 +1762,16 @@ exports.resolveDispute = async (req, res) => {
             claimantNotification.title,
             claimantNotification.message,
             'dispute',
-            { disputeId: dispute._id, decision, refundAmount }
+            { disputeId: dispute._id, decision, refundAmount },
+            { email: true },
         );
         await sendNotification(
             partyId(dispute.respondent),
             respondentNotification.title,
             respondentNotification.message,
             'dispute',
-            { disputeId: dispute._id, decision }
+            { disputeId: dispute._id, decision },
+            { email: true },
         );
 
         res.json({
@@ -2195,5 +2219,253 @@ exports.getDisputeTypes = async (req, res) => {
             success: false,
             message: error.message,
         });
+    }
+};
+
+// --- Echanges entre l'equipe et les parties ---
+
+const MESSAGE_TYPE_LABELS = {
+    no_show: 'absence du déneigeur',
+    incomplete_work: 'travail incomplet',
+    quality_issue: 'qualité du travail',
+    late_arrival: 'retard',
+    damage: 'dommages',
+    wrong_location: 'mauvais emplacement',
+    overcharge: 'surfacturation',
+    unprofessional: 'comportement inapproprié',
+    payment_issue: 'problème de paiement',
+    vehicle_not_found: 'véhicule introuvable',
+    other: 'autre motif',
+};
+const MAX_MESSAGE_LENGTH = 2000;
+const CLOSED_STATUSES = ['resolved', 'closed'];
+
+const partyUserId = (p) => p?.user?._id || p?.user;
+
+const cleanText = (text) => (typeof text === 'string' ? text.trim() : '');
+
+/** Cote de l'utilisateur dans le litige : 'claimant', 'respondent' ou null. */
+const sideOf = (dispute, userId) => {
+    if (String(partyUserId(dispute.claimant)) === String(userId)) return 'claimant';
+    if (String(partyUserId(dispute.respondent)) === String(userId)) return 'respondent';
+    return null;
+};
+
+// @desc    Ecrire au client, au deneigeur ou aux deux (admin)
+// @route   POST /api/disputes/:id/admin-message
+// @access  Private (admin)
+exports.sendAdminMessage = async (req, res) => {
+    try {
+        const text = cleanText(req.body.text);
+        const { to } = req.body;
+        if (!['claimant', 'respondent', 'both'].includes(to)) {
+            return res.status(400).json({ success: false, code: 'INVALID_RECIPIENT', message: 'Choisissez le destinataire : plaignant, défendeur ou les deux.' });
+        }
+        if (!text || text.length > MAX_MESSAGE_LENGTH) {
+            return res.status(400).json({ success: false, code: 'INVALID_MESSAGE', message: `Le message doit contenir entre 1 et ${MAX_MESSAGE_LENGTH} caractères.` });
+        }
+
+        const dispute = await Dispute.findById(req.params.id);
+        if (!dispute) {
+            return res.status(404).json({ success: false, message: 'Litige non trouvé' });
+        }
+
+        const sides = to === 'both' ? ['claimant', 'respondent'] : [to];
+        for (const audience of sides) {
+            dispute.messages.push({ author: req.user.id, authorRole: 'admin', audience, text });
+        }
+        dispute.addHistory('message_sent', `Message de l'équipe au ${to === 'both' ? 'plaignant et au défendeur' : to === 'claimant' ? 'plaignant' : 'défendeur'}`, req.user.id);
+        await dispute.save();
+
+        const typeLabel = MESSAGE_TYPE_LABELS[dispute.type] || 'votre litige';
+        for (const audience of sides) {
+            await sendNotification(
+                partyUserId(dispute[audience]),
+                '💬 Message de l’équipe Déneige Auto',
+                `À propos du litige « ${typeLabel} » :\n\n${text}`,
+                'dispute',
+                { disputeId: dispute._id, reservationId: dispute.reservation, kind: 'admin_message' },
+                { email: true },
+            );
+        }
+
+        res.status(201).json({ success: true, messages: dispute.messages });
+    } catch (error) {
+        console.error('Error sending admin message:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// @desc    Repondre a l'equipe dans son fil (plaignant ou defendeur)
+// @route   POST /api/disputes/:id/messages
+// @access  Private
+exports.sendPartyMessage = async (req, res) => {
+    try {
+        const text = cleanText(req.body.text);
+        if (!text || text.length > MAX_MESSAGE_LENGTH) {
+            return res.status(400).json({ success: false, code: 'INVALID_MESSAGE', message: `Le message doit contenir entre 1 et ${MAX_MESSAGE_LENGTH} caractères.` });
+        }
+
+        const dispute = await Dispute.findById(req.params.id);
+        if (!dispute) {
+            return res.status(404).json({ success: false, message: 'Litige non trouvé' });
+        }
+        const audience = sideOf(dispute, req.user.id);
+        if (!audience) {
+            return res.status(403).json({ success: false, message: 'Accès non autorisé' });
+        }
+        if (CLOSED_STATUSES.includes(dispute.status)) {
+            return res.status(409).json({ success: false, code: 'DISPUTE_CLOSED', message: 'Ce litige est terminé : vous ne pouvez plus y écrire. Pour une nouvelle question, contactez le support.' });
+        }
+
+        const role = dispute[audience].role === 'worker' ? 'worker' : 'client';
+        dispute.messages.push({ author: req.user.id, authorRole: role, audience, text });
+        dispute.addHistory('message_sent', `Message du ${audience === 'claimant' ? 'plaignant' : 'défendeur'} à l'équipe`, req.user.id);
+        await dispute.save();
+
+        const who = role === 'worker' ? 'Le déneigeur' : 'Le client';
+        await notifyAllAdmins(
+            `💬 ${who} a répondu dans un litige`,
+            text.length > 300 ? `${text.slice(0, 299)}…` : text,
+            'dispute',
+            { disputeId: dispute._id.toString() },
+        );
+        emitToAdmins('dispute:message', { disputeId: dispute._id.toString(), audience });
+
+        res.status(201).json({
+            success: true,
+            messages: dispute.messages.filter((m) => m.audience === audience),
+        });
+    } catch (error) {
+        console.error('Error sending party message:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// --- Litiges regroupes par reservation (admin) ---
+
+const PRIORITY_RANK = { low: 1, medium: 2, high: 3, urgent: 4 };
+const STATUS_RANK = { closed: 0, resolved: 1, under_review: 2, pending_response: 3, open: 4, appealed: 5, escalated: 6 };
+const rankToKey = (ranks, rank) => Object.keys(ranks).find((k) => ranks[k] === rank);
+const rankSwitch = (field, ranks) => ({
+    $switch: {
+        branches: Object.entries(ranks).map(([key, rank]) => ({ case: { $eq: [field, key] }, then: rank })),
+        default: 0,
+    },
+});
+
+// @desc    Une ligne par reservation : ses litiges, la priorite la plus haute,
+//          le statut le plus urgent et l'echeance la plus proche
+// @route   GET /api/disputes/admin/by-reservation
+// @access  Private (admin)
+exports.getDisputeGroups = async (req, res) => {
+    try {
+        const { status, type, priority } = req.query;
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+
+        // Une reservation apparait des qu'un de ses litiges correspond aux filtres
+        const filter = {};
+        if (status) filter.status = status;
+        if (type) filter.type = type;
+        if (priority) filter.priority = priority;
+        const reservationIds = await Dispute.distinct('reservation', filter);
+
+        const [result] = await Dispute.aggregate([
+            { $match: { reservation: { $in: reservationIds } } },
+            {
+                $addFields: {
+                    pRank: rankSwitch('$priority', PRIORITY_RANK),
+                    sRank: rankSwitch('$status', STATUS_RANK),
+                    isOpen: { $not: [{ $in: ['$status', CLOSED_STATUSES] }] },
+                },
+            },
+            { $sort: { createdAt: 1 } },
+            {
+                $group: {
+                    _id: '$reservation',
+                    disputes: { $push: { _id: '$_id', type: '$type', status: '$status', priority: '$priority', createdAt: '$createdAt' } },
+                    count: { $sum: 1 },
+                    openCount: { $sum: { $cond: ['$isOpen', 1, 0] } },
+                    maxPriority: { $max: { $cond: ['$isOpen', '$pRank', 0] } },
+                    anyPriority: { $max: '$pRank' },
+                    maxStatus: { $max: '$sRank' },
+                    nextDeadline: { $min: { $cond: ['$isOpen', '$deadlines.resolutionDeadline', null] } },
+                    lastActivity: { $max: '$updatedAt' },
+                },
+            },
+            {
+                $addFields: {
+                    hasOpen: { $gt: ['$openCount', 0] },
+                    deadlineSort: { $ifNull: ['$nextDeadline', new Date('9999-12-31')] },
+                },
+            },
+            // Dossiers ouverts d'abord, les plus urgents en tete
+            { $sort: { hasOpen: -1, maxPriority: -1, deadlineSort: 1, lastActivity: -1 } },
+            {
+                $facet: {
+                    total: [{ $count: 'n' }],
+                    items: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+                },
+            },
+        ]);
+
+        const items = result?.items || [];
+        const total = result?.total?.[0]?.n || 0;
+        const reservations = await Reservation.find({ _id: { $in: items.map((g) => g._id) } })
+            .select('totalPrice refundAmount status departureTime location.address userId workerId')
+            .populate('userId', 'firstName lastName')
+            .populate('workerId', 'firstName lastName')
+            .lean();
+        const byId = new Map(reservations.map((r) => [String(r._id), r]));
+
+        res.json({
+            success: true,
+            groups: items.map((g) => {
+                const r = byId.get(String(g._id));
+                return {
+                    reservation: r
+                        ? {
+                            _id: r._id,
+                            totalPrice: r.totalPrice,
+                            refundAmount: r.refundAmount,
+                            status: r.status,
+                            departureTime: r.departureTime,
+                            address: r.location?.address,
+                            client: r.userId,
+                            worker: r.workerId,
+                        }
+                        : { _id: g._id },
+                    disputes: g.disputes,
+                    count: g.count,
+                    openCount: g.openCount,
+                    priority: rankToKey(PRIORITY_RANK, g.hasOpen ? g.maxPriority : g.anyPriority) || 'medium',
+                    status: rankToKey(STATUS_RANK, g.maxStatus) || 'open',
+                    nextDeadline: g.nextDeadline,
+                    lastActivity: g.lastActivity,
+                };
+            }),
+            pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
+        });
+    } catch (error) {
+        console.error('Error grouping disputes:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// @desc    Tous les litiges d'une reservation (dossier admin)
+// @route   GET /api/disputes/admin/reservation/:reservationId
+// @access  Private (admin)
+exports.getReservationDisputes = async (req, res) => {
+    try {
+        const disputes = await Dispute.find({ reservation: req.params.reservationId })
+            .populate('reservation', 'departureTime totalPrice refundAmount status location.address')
+            .populate('claimant.user', 'firstName lastName email')
+            .populate('respondent.user', 'firstName lastName email')
+            .sort({ createdAt: 1 });
+        res.json({ success: true, disputes });
+    } catch (error) {
+        console.error('Error getting reservation disputes:', error);
+        res.status(500).json({ success: false, message: error.message });
     }
 };

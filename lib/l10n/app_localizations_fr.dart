@@ -5446,4 +5446,27 @@ class AppLocalizationsFr extends AppLocalizations {
   String edit_addressLimit(int max) {
     return 'Vous pouvez déplacer le service jusqu\'à $max km de l\'adresse d\'origine.';
   }
+
+  @override
+  String get disputeD_teamThread => 'Échanges avec l\'équipe';
+
+  @override
+  String get disputeD_teamThreadHint =>
+      'Seuls vous et l\'équipe Déneige Auto voyez ces messages.';
+
+  @override
+  String get disputeD_fromTeam => 'Équipe Déneige Auto';
+
+  @override
+  String get disputeD_fromMe => 'Vous';
+
+  @override
+  String get disputeD_writeToTeam => 'Écrire à l\'équipe…';
+
+  @override
+  String get disputeD_send => 'Envoyer';
+
+  @override
+  String get disputeD_messageNotSent =>
+      'Votre message n\'a pas pu être envoyé. Réessayez.';
 }

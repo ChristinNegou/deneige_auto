@@ -531,6 +531,7 @@ io.on('connection', (socket) => {
 
 // Exporter io pour l'utiliser dans d'autres modules
 app.set('io', io);
+require('./services/realtime').setIO(io);
 
 // --- Tâches cron ---
 

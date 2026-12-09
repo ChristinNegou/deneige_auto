@@ -203,6 +203,8 @@ export interface Dispute {
   };
   deadlines?: { responseDeadline?: string; resolutionDeadline?: string };
   adminNotes?: { note: string; addedAt?: string; addedBy?: PersonRef }[];
+  /** Echanges avec l'equipe : un fil par partie (audience). */
+  messages?: DisputeMessage[];
   aiAnalysis?: {
     recommendedDecision?: string;
     confidence?: number;
@@ -210,6 +212,35 @@ export interface Dispute {
     suggestedRefundPercent?: number;
     riskFactors?: string[];
   };
+}
+
+export interface DisputeMessage {
+  _id: string;
+  authorRole: 'admin' | 'client' | 'worker';
+  audience: 'claimant' | 'respondent';
+  text: string;
+  createdAt: string;
+}
+
+/** Litiges d'une meme reservation, regroupes sur une ligne. */
+export interface DisputeGroup {
+  reservation: {
+    _id: string;
+    totalPrice?: number;
+    refundAmount?: number;
+    status?: string;
+    departureTime?: string;
+    address?: string;
+    client?: PersonRef | null;
+    worker?: PersonRef | null;
+  };
+  disputes: { _id: string; type: string; status: string; priority?: string; createdAt: string }[];
+  count: number;
+  openCount: number;
+  priority: string;
+  status: string;
+  nextDeadline?: string | null;
+  lastActivity?: string;
 }
 
 export interface SupportRequest {

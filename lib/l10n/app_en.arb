@@ -2350,5 +2350,12 @@
   "edit_addressTooFar": "This address is {distance} km from the original address (maximum {max} km). For another area, cancel this reservation and create a new one.",
   "@edit_addressTooFar": {"placeholders": {"distance": {"type": "int"}, "max": {"type": "int"}}},
   "edit_addressLimit": "You can move the service up to {max} km from the original address.",
-  "@edit_addressLimit": {"placeholders": {"max": {"type": "int"}}}
+  "@edit_addressLimit": {"placeholders": {"max": {"type": "int"}}},
+  "disputeD_teamThread": "Messages with the team",
+  "disputeD_teamThreadHint": "Only you and the Déneige Auto team can see these messages.",
+  "disputeD_fromTeam": "Déneige Auto team",
+  "disputeD_fromMe": "You",
+  "disputeD_writeToTeam": "Write to the team…",
+  "disputeD_send": "Send",
+  "disputeD_messageNotSent": "Your message could not be sent. Please try again."
 }
