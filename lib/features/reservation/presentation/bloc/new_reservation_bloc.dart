@@ -7,7 +7,9 @@ import 'package:geolocator/geolocator.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/services/tax_service.dart';
 import '../../domain/usecases/create_reservation_usecase.dart';
+import '../../domain/entities/reservation.dart';
 import '../../domain/usecases/get_parking_spots_usecase.dart';
+import '../../domain/usecases/get_reservations_usecase.dart';
 import '../../domain/usecases/get_vehicules_usecase.dart';
 import 'new_reservation_event.dart';
 import 'new_reservation_state.dart';
@@ -18,12 +20,20 @@ class NewReservationBloc
   final GetParkingSpotsUseCase getParkingSpots;
   final CreateReservationUseCase createReservation;
 
+  /// Facultatif : sert a proposer les dernieres reservations a reprendre.
+  final GetReservationsUseCase? getReservations;
+
+  /// Nombre de reservations proposees a la reprise.
+  static const maxRecentReservations = 3;
+
   NewReservationBloc({
     required this.getVehicles,
     required this.getParkingSpots,
     required this.createReservation,
+    this.getReservations,
   }) : super(const NewReservationState()) {
     on<LoadInitialData>(_onLoadInitialData);
+    on<ReuseReservation>(_onReuseReservation);
     on<SelectVehicle>(_onSelectVehicle);
     on<SelectParkingSpot>(_onSelectParkingSpot);
     on<SelectDateTime>(_onSelectDateTime);
@@ -224,13 +234,27 @@ class NewReservationBloc
     try {
       // Emplacement : numero ou description tapes par le client
       final vehiclesResult = await getVehicles();
+      final vehicles = vehiclesResult.fold<List<Vehicle>>(
+        (failure) => [],
+        (vehicles) => vehicles,
+      );
+
+      // Sans historique, la reservation se fait comme avant
+      var recent = <Reservation>[];
+      if (getReservations != null) {
+        try {
+          final result = await getReservations!();
+          recent = result.fold(
+            (_) => <Reservation>[],
+            (list) => recentReusable(list, vehicles),
+          );
+        } catch (_) {}
+      }
 
       emit(state.copyWith(
         isLoadingData: false,
-        availableVehicles: vehiclesResult.fold(
-          (failure) => [],
-          (vehicles) => vehicles,
-        ),
+        availableVehicles: vehicles,
+        recentReservations: recent,
       ));
     } catch (e) {
       emit(state.copyWith(
@@ -238,13 +262,105 @@ class NewReservationBloc
         errorMessage: 'Erreur lors du chargement des données',
       ));
     }
+
+    final reuseFrom = event.reuseFrom;
+    if (reuseFrom != null) _applyReuse(reuseFrom, emit);
+  }
+
+  /// Les dernieres reservations, une seule par vehicule + emplacement +
+  /// adresse, dont le vehicule existe encore.
+  static List<Reservation> recentReusable(
+    List<Reservation> reservations,
+    List<Vehicle> vehicles,
+  ) {
+    final vehicleIds = vehicles.map((v) => v.id).toSet();
+    final sorted = [...reservations]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final seen = <String>{};
+    final result = <Reservation>[];
+    for (final r in sorted) {
+      if (!vehicleIds.contains(r.vehicle.id)) continue;
+      final address = r.locationAddress?.trim().toLowerCase() ?? '';
+      if (address.isEmpty) continue;
+      final key = '${r.vehicle.id}|${r.parkingSpot.id}|$address';
+      if (!seen.add(key)) continue;
+      result.add(r);
+      if (result.length == maxRecentReservations) break;
+    }
+    return result;
+  }
+
+  void _onReuseReservation(
+    ReuseReservation event,
+    Emitter<NewReservationState> emit,
+  ) {
+    _applyReuse(event.reservation, emit);
+  }
+
+  /// Repart d'un parcours vide, rempli avec la reservation [r].
+  /// La date (passee), la neige (change a chaque tempete) et le prix
+  /// (tarifs actuels) ne sont pas repris.
+  void _applyReuse(Reservation r, Emitter<NewReservationState> emit) {
+    final vehicle =
+        state.availableVehicles.where((v) => v.id == r.vehicle.id).firstOrNull;
+
+    // L'id porte la saisie d'origine : "manual-P32" ou "custom-Devant..."
+    String? spotNumber;
+    String? customLocation;
+    final spotId = r.parkingSpot.id;
+    if (spotId.startsWith('custom-')) {
+      customLocation = spotId.substring('custom-'.length).trim();
+    } else if (spotId.startsWith('manual-')) {
+      spotNumber = spotId.substring('manual-'.length).trim();
+    } else {
+      final number = r.parkingSpot.spotNumber.trim();
+      if (number.isNotEmpty && number != 'N/A') spotNumber = number;
+    }
+    if (spotNumber != null && spotNumber.isEmpty) spotNumber = null;
+    if (customLocation != null && customLocation.isEmpty) {
+      customLocation = null;
+    }
+
+    final address = r.locationAddress?.trim();
+    final hasAddress = address != null && address.isNotEmpty;
+    final hasCoords =
+        hasAddress && r.locationLatitude != null && r.locationLongitude != null;
+
+    final hasPlace = spotNumber != null || customLocation != null;
+    final step = vehicle == null || !hasPlace
+        ? 0
+        : hasCoords
+            ? 2
+            : 1;
+
+    emit(NewReservationState(
+      currentStep: step,
+      availableVehicles: state.availableVehicles,
+      availableParkingSpots: state.availableParkingSpots,
+      recentReservations: state.recentReservations,
+      selectedVehicle: vehicle,
+      parkingSpotNumber: spotNumber,
+      customLocation: customLocation,
+      selectedOptions: List.of(r.serviceOptions),
+      locationLatitude: hasCoords ? r.locationLatitude : null,
+      locationLongitude: hasCoords ? r.locationLongitude : null,
+      locationAddress: hasAddress ? address : null,
+      reusedFromId: r.id,
+      reuseVehicleMissing: vehicle == null,
+    ));
+
+    // Adresse connue sans position : on la retrouve a partir du texte
+    if (hasAddress && !hasCoords) add(SetLocationFromAddress(address));
   }
 
   void _onSelectVehicle(
     SelectVehicle event,
     Emitter<NewReservationState> emit,
   ) {
-    emit(state.copyWith(selectedVehicle: event.vehicle));
+    emit(state.copyWith(
+      selectedVehicle: event.vehicle,
+      reuseVehicleMissing: false,
+    ));
     if (state.currentStep >= 2) {
       add(CalculatePrice());
     }

@@ -2357,5 +2357,9 @@
   "disputeD_fromMe": "You",
   "disputeD_writeToTeam": "Write to the team…",
   "disputeD_send": "Send",
-  "disputeD_messageNotSent": "Your message could not be sent. Please try again."
+  "disputeD_messageNotSent": "Your message could not be sent. Please try again.",
+  "reservation_bookAgain": "Book again",
+  "reuse_title": "Reuse a booking",
+  "reuse_subtitle": "Vehicle, spot, address and options filled in",
+  "reuse_vehicleMissing": "The vehicle from this booking no longer exists. Choose another one."
 }

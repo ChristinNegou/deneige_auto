@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/entities/parking_spot.dart';
+import '../../domain/entities/reservation.dart';
 import '../../../../core/config/app_config.dart';
 
 // ==================== EVENTS ====================
@@ -12,7 +13,25 @@ abstract class NewReservationEvent extends Equatable {
 }
 
 // Step 1 Events
-class LoadInitialData extends NewReservationEvent {}
+class LoadInitialData extends NewReservationEvent {
+  /// Reservation a reprendre une fois les vehicules charges
+  /// (bouton "Reserver a nouveau").
+  final Reservation? reuseFrom;
+  const LoadInitialData({this.reuseFrom});
+
+  @override
+  List<Object?> get props => [reuseFrom];
+}
+
+/// Pre-remplit le parcours avec une reservation deja faite : vehicule,
+/// emplacement, adresse et options. La date, la neige et le prix sont refaits.
+class ReuseReservation extends NewReservationEvent {
+  final Reservation reservation;
+  const ReuseReservation(this.reservation);
+
+  @override
+  List<Object?> get props => [reservation];
+}
 
 class SelectVehicle extends NewReservationEvent {
   final Vehicle vehicle;

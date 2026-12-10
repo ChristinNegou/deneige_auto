@@ -6,6 +6,7 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../payment/presentation/screens/payment_screen.dart';
+import '../../domain/entities/reservation.dart';
 import '../bloc/new_reservation_bloc.dart';
 import '../bloc/new_reservation_event.dart';
 import '../bloc/new_reservation_state.dart';
@@ -17,16 +18,16 @@ import 'steps/step5_summary.dart';
 import 'reservation_success_screen.dart';
 
 class NewReservationScreen extends StatelessWidget {
-  const NewReservationScreen({super.key});
+  /// Reservation deja faite dont on reprend les informations.
+  final Reservation? reuseFrom;
+
+  const NewReservationScreen({super.key, this.reuseFrom});
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => NewReservationBloc(
-        getVehicles: sl(),
-        getParkingSpots: sl(),
-        createReservation: sl(),
-      )..add(LoadInitialData()),
+      create: (context) =>
+          sl<NewReservationBloc>()..add(LoadInitialData(reuseFrom: reuseFrom)),
       child: const NewReservationView(),
     );
   }

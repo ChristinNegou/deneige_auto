@@ -314,6 +314,7 @@ Future<void> initializeDependencies() async {
         getVehicles: sl(),
         getParkingSpots: sl(),
         createReservation: sl(),
+        getReservations: sl(),
       ));
 
   sl.registerFactory(

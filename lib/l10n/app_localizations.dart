@@ -9787,6 +9787,30 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Votre message n\'a pas pu être envoyé. Réessayez.'**
   String get disputeD_messageNotSent;
+
+  /// No description provided for @reservation_bookAgain.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réserver à nouveau'**
+  String get reservation_bookAgain;
+
+  /// No description provided for @reuse_title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre une réservation'**
+  String get reuse_title;
+
+  /// No description provided for @reuse_subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Véhicule, emplacement, adresse et options déjà remplis'**
+  String get reuse_subtitle;
+
+  /// No description provided for @reuse_vehicleMissing.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le véhicule de cette réservation n\'existe plus. Choisissez-en un autre.'**
+  String get reuse_vehicleMissing;
 }
 
 class _AppLocalizationsDelegate

@@ -5392,4 +5392,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get disputeD_messageNotSent =>
       'Your message could not be sent. Please try again.';
+
+  @override
+  String get reservation_bookAgain => 'Book again';
+
+  @override
+  String get reuse_title => 'Reuse a booking';
+
+  @override
+  String get reuse_subtitle => 'Vehicle, spot, address and options filled in';
+
+  @override
+  String get reuse_vehicleMissing =>
+      'The vehicle from this booking no longer exists. Choose another one.';
 }

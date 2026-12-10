@@ -818,6 +818,23 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
         ),
         const SizedBox(height: 4),
       ],
+      // Meme vehicule, emplacement, adresse et options : seule la date reste
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            Navigator.pushNamed(
+              context,
+              AppRoutes.newReservation,
+              arguments: reservation,
+            );
+          },
+          icon: const Icon(Icons.replay_rounded),
+          label: Text(l10n.reservation_bookAgain),
+        ),
+      ),
+      const SizedBox(height: 4),
       if (reservation.canBeCancelled)
         Center(
           child: TextButton(

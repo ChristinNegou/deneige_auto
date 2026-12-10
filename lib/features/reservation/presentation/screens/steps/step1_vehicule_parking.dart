@@ -7,6 +7,7 @@ import '../../../../../l10n/app_localizations.dart';
 import '../../bloc/new_reservation_bloc.dart';
 import '../../bloc/new_reservation_event.dart';
 import '../../bloc/new_reservation_state.dart';
+import '../../../domain/entities/reservation.dart';
 import '../../../domain/entities/vehicle.dart';
 import '../../../../vehicule/presentation/widgets/vehicle_visuals.dart';
 
@@ -25,6 +26,27 @@ class _Step1VehicleParkingScreenState extends State<Step1VehicleParkingScreen> {
   int _selectedLocationOption = 0; // 0 = none, 1 = parking spot, 2 = custom
 
   @override
+  void initState() {
+    super.initState();
+    // Retour a cette etape ou reservation reprise : la saisie reste visible
+    _syncFromState(context.read<NewReservationBloc>().state);
+  }
+
+  void _syncFromState(NewReservationState state) {
+    final spot = state.parkingSpotNumber;
+    final custom = state.customLocation;
+    if (spot != null && spot.isNotEmpty) {
+      _parkingSpotController.text = spot;
+      _customLocationController.clear();
+      _selectedLocationOption = 1;
+    } else if (custom != null && custom.isNotEmpty) {
+      _customLocationController.text = custom;
+      _parkingSpotController.clear();
+      _selectedLocationOption = 2;
+    }
+  }
+
+  @override
   void dispose() {
     _parkingSpotController.dispose();
     _customLocationController.dispose();
@@ -33,14 +55,56 @@ class _Step1VehicleParkingScreenState extends State<Step1VehicleParkingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<NewReservationBloc, NewReservationState>(
+    return BlocConsumer<NewReservationBloc, NewReservationState>(
+      listenWhen: (prev, curr) => prev.reusedFromId != curr.reusedFromId,
+      listener: (context, state) => setState(() => _syncFromState(state)),
       builder: (context, state) {
         final l10n = AppLocalizations.of(context)!;
+        // Une fois une reservation reprise, la liste n'a plus d'utilite
+        final showRecent =
+            state.recentReservations.isNotEmpty && state.reusedFromId == null;
         return SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (showRecent) ...[
+                _buildSectionHeader(l10n.reuse_title, Icons.replay_rounded),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.reuse_subtitle,
+                  style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                ...state.recentReservations.map((r) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _RecentReservationCard(
+                        reservation: r,
+                        onTap: () => context
+                            .read<NewReservationBloc>()
+                            .add(ReuseReservation(r)),
+                      ),
+                    )),
+                const SizedBox(height: 24),
+              ],
+
+              if (state.reuseVehicleMissing) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Text(
+                    l10n.reuse_vehicleMissing,
+                    style: TextStyle(fontSize: 13, color: AppTheme.textPrimary),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
               // Section Véhicule
               _buildSectionHeader(
                   l10n.step1_vehicle, Icons.directions_car_rounded),
@@ -515,6 +579,82 @@ class _VehicleCard extends StatelessWidget {
         vehicleTypeIcon(vehicle.type),
         size: 22,
         color: AppTheme.textSecondary,
+      ),
+    );
+  }
+}
+
+/// Reservation passee proposee a la reprise : vehicule, adresse, emplacement.
+class _RecentReservationCard extends StatelessWidget {
+  final Reservation reservation;
+  final VoidCallback onTap;
+
+  const _RecentReservationCard({
+    required this.reservation,
+    required this.onTap,
+  });
+
+  String? get _place {
+    final id = reservation.parkingSpot.id;
+    if (id.startsWith('custom-') || id.startsWith('manual-')) {
+      return id.substring(7);
+    }
+    final number = reservation.parkingSpot.spotNumber;
+    return number == 'N/A' ? null : number;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final place = _place;
+    final details = [
+      reservation.vehicle.displayName,
+      if (place != null && place.isNotEmpty) place,
+    ].join(' · ');
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.border),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.replay_rounded, size: 20, color: AppTheme.textPrimary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      reservation.locationAddress ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 12, color: AppTheme.textTertiary),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: AppTheme.textTertiary),
+            ],
+          ),
+        ),
       ),
     );
   }

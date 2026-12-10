@@ -2479,5 +2479,9 @@
   "disputeD_fromMe": "Vous",
   "disputeD_writeToTeam": "Écrire à l'équipe…",
   "disputeD_send": "Envoyer",
-  "disputeD_messageNotSent": "Votre message n'a pas pu être envoyé. Réessayez."
+  "disputeD_messageNotSent": "Votre message n'a pas pu être envoyé. Réessayez.",
+  "reservation_bookAgain": "Réserver à nouveau",
+  "reuse_title": "Reprendre une réservation",
+  "reuse_subtitle": "Véhicule, emplacement, adresse et options déjà remplis",
+  "reuse_vehicleMissing": "Le véhicule de cette réservation n'existe plus. Choisissez-en un autre."
 }
