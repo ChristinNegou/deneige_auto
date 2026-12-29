@@ -47,6 +47,18 @@
 		<true/>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<!-- Textes affiches par iOS quand l'app demande un acces : sans eux, iOS
+		     ferme l'app a la demande et l'App Store la refuse. -->
+		<key>NSLocationWhenInUseUsageDescription</key>
+		<string>Votre position sert à trouver l'adresse de votre stationnement et, pour les déneigeurs, à afficher les travaux à proximité.</string>
+		<key>NSCameraUsageDescription</key>
+		<string>L'appareil photo sert à prendre les photos du véhicule avant et après le déneigement, les preuves d'un litige et les photos de vérification d'identité.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Vos photos servent à choisir une photo de profil ou une preuve à joindre à un litige.</string>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>remote-notification</string>
+		</array>
 		<key>LSApplicationQueriesSchemes</key>
 		<array>
 			<string>comgooglemaps</string>

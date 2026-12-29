@@ -223,6 +223,10 @@ Cote Flutter, les cles (OpenWeatherMap, Stripe publique, Google Maps, Firebase) 
 
 Voir `.env.example` et `.env.production.example` pour la liste complete.
 
+## Mise en production
+
+Voir [docs/MISE_EN_PRODUCTION.md](docs/MISE_EN_PRODUCTION.md) : `railway run npm run preflight:prod` (dans `backend/`) verifie Stripe live, les webhooks et la base ; `.\build_prod.ps1` construit l'app Android de production a partir de `env.prod`.
+
 ## Commandes utiles
 
 ```bash

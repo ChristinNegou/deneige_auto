@@ -57,6 +57,7 @@ nul
 # Environment files (CRITICAL - Never commit these!)
 .env
 .env.local
+env.prod
 .env.*.local
 env.local
 backend/.env
