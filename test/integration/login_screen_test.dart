@@ -35,7 +35,8 @@ void main() {
   group('LoginScreen Widget Tests', () {
     testWidgets('should display login form elements', (tester) async {
       await tester.pumpWidget(buildTestWidget(AuthInitial()));
-      await tester.pumpAndSettle();
+      // Les illustrations flottent en boucle : pumpAndSettle ne finirait pas
+      await tester.pump(const Duration(milliseconds: 500));
 
       // Verify text fields exist
       expect(find.byType(TextFormField), findsAtLeastNWidgets(2));
@@ -52,21 +53,24 @@ void main() {
 
     testWidgets('should display Scaffold', (tester) async {
       await tester.pumpWidget(buildTestWidget(AuthInitial()));
-      await tester.pumpAndSettle();
+      // Les illustrations flottent en boucle : pumpAndSettle ne finirait pas
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.byType(Scaffold), findsOneWidget);
     });
 
     testWidgets('should display welcome text', (tester) async {
       await tester.pumpWidget(buildTestWidget(AuthInitial()));
-      await tester.pumpAndSettle();
+      // Les illustrations flottent en boucle : pumpAndSettle ne finirait pas
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.text('Bienvenue'), findsOneWidget);
     });
 
     testWidgets('should display sign up link', (tester) async {
       await tester.pumpWidget(buildTestWidget(AuthInitial()));
-      await tester.pumpAndSettle();
+      // Les illustrations flottent en boucle : pumpAndSettle ne finirait pas
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.text('S\'inscrire'), findsOneWidget);
     });

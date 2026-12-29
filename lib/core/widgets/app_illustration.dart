@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import '../theme/app_theme.dart';
+import 'illustration_scene.dart';
 
 /// Types d'illustrations disponibles dans l'application
 enum IllustrationType {
@@ -55,44 +56,6 @@ enum IllustrationType {
   statRating,
   workerEarnings,
   workerEquipment,
-}
-
-/// Chemins des images PNG
-class _ImageAssets {
-  static const String basePath = 'assets/images';
-
-  static const Map<IllustrationType, String> paths = {
-    // Onboarding
-    IllustrationType.welcome: '$basePath/welcome.png',
-    IllustrationType.calendar: '$basePath/calendar.png',
-    IllustrationType.location: '$basePath/location.png',
-    IllustrationType.payment: '$basePath/payment.png',
-    // États vides
-    IllustrationType.emptyReservations: '$basePath/empty_reservations.png',
-    IllustrationType.emptyVehicles: '$basePath/empty_vehicles.png',
-    IllustrationType.emptyNotifications: '$basePath/empty_notifications.png',
-    IllustrationType.emptyChat: '$basePath/empty_chat.png',
-    IllustrationType.emptyActivities: '$basePath/empty_activities.png',
-    IllustrationType.emptyPaymentHistory: '$basePath/empty_payment_history.png',
-    IllustrationType.emptyPaymentMethods: '$basePath/empty_payment_methods.png',
-    IllustrationType.emptyDisputes: '$basePath/empty_disputes.png',
-    IllustrationType.emptyWorkerJobs: '$basePath/empty_worker_jobs.png',
-    IllustrationType.emptyWorkerHistory: '$basePath/empty_worker_history.png',
-    // Worker dashboard
-    IllustrationType.workerAvailable: '$basePath/worker_available.png',
-    IllustrationType.workerOffline: '$basePath/worker_offline.png',
-    IllustrationType.statJobsCompleted: '$basePath/stat_jobs_completed.png',
-    IllustrationType.statEarnings: '$basePath/stat_earnings.png',
-    IllustrationType.statRating: '$basePath/stat_rating.png',
-    IllustrationType.workerEarnings: '$basePath/worker_earnings.png',
-    IllustrationType.workerEquipment: '$basePath/worker_equipment.png',
-    // Wizard réservation
-    IllustrationType.stepVehicle: '$basePath/step_vehicle.png',
-    IllustrationType.stepLocation: '$basePath/step_location.png',
-    IllustrationType.stepDateTime: '$basePath/step_datetime.png',
-    IllustrationType.stepOptions: '$basePath/step_options.png',
-    IllustrationType.stepSummary: '$basePath/step_summary.png',
-  };
 }
 
 /// Chemins des animations Lottie locales
@@ -154,15 +117,51 @@ class AppIllustration extends StatelessWidget {
   /// Taille maximale de l'embleme : au-dela, il ecrase le texte qui l'accompagne.
   static const double _maxEmblemSize = 96;
 
+  /// Illustration 3D de chaque type (assets/images/promo/, Fluent Emoji).
+  static const Map<IllustrationType, String> _images = {
+    IllustrationType.welcome: PromoImages.snowman,
+    IllustrationType.calendar: PromoImages.calendar,
+    IllustrationType.location: PromoImages.pushpin,
+    IllustrationType.payment: PromoImages.creditCard,
+    IllustrationType.emptyReservations: PromoImages.calendar,
+    IllustrationType.emptyVehicles: PromoImages.sportUtilityVehicle,
+    IllustrationType.emptyNotifications: PromoImages.bell,
+    IllustrationType.emptyActivities: PromoImages.clipboard,
+    IllustrationType.emptyJobs: PromoImages.compass,
+    IllustrationType.emptyChat: PromoImages.speechBalloon,
+    IllustrationType.emptyHistory: PromoImages.chequeredFlag,
+    IllustrationType.emptyPaymentHistory: PromoImages.receipt,
+    IllustrationType.emptyPaymentMethods: PromoImages.creditCard,
+    IllustrationType.emptyDisputes: PromoImages.balanceScale,
+    IllustrationType.emptyWorkerJobs: PromoImages.compass,
+    IllustrationType.emptyWorkerHistory: PromoImages.chequeredFlag,
+    IllustrationType.stepVehicle: PromoImages.automobile,
+    IllustrationType.stepLocation: PromoImages.pushpin,
+    IllustrationType.stepDateTime: PromoImages.alarmClock,
+    IllustrationType.stepOptions: PromoImages.sparkles,
+    IllustrationType.stepSummary: PromoImages.checkMark,
+    IllustrationType.success: PromoImages.checkMark,
+    IllustrationType.paymentSuccess: PromoImages.checkMark,
+    IllustrationType.error: PromoImages.warning,
+    IllustrationType.noConnection: PromoImages.satelliteAntenna,
+    IllustrationType.weather: PromoImages.cloudWithSnow,
+    IllustrationType.earnings: PromoImages.moneyBag,
+    IllustrationType.worker: PromoImages.constructionWorker,
+    IllustrationType.workerAvailable: PromoImages.constructionWorker,
+    IllustrationType.workerOffline: PromoImages.hourglassNotDone,
+    IllustrationType.statJobsCompleted: PromoImages.chequeredFlag,
+    IllustrationType.statEarnings: PromoImages.moneyBag,
+    IllustrationType.statRating: PromoImages.glowingStar,
+    IllustrationType.workerEarnings: PromoImages.chartIncreasing,
+    IllustrationType.workerEquipment: PromoImages.hammerAndWrench,
+  };
+
   @override
   Widget build(BuildContext context) {
-    // Les anciennes images PNG (generees, au texte illisible) sont remplacees
-    // par un embleme sobre coherent avec le theme.
-    if (_ImageAssets.paths.containsKey(type)) {
-      return _buildFallbackIcon();
-    }
+    final image = _images[type];
+    if (image != null) return _buildImage(image);
 
-    // Sinon utiliser les animations Lottie
+    // Chargement : animation Lottie
     final lottiePath = _LottieAssets.paths[type];
 
     if (lottiePath == null) {
@@ -185,6 +184,30 @@ class AppIllustration extends StatelessWidget {
           }
           return child;
         },
+      ),
+    );
+  }
+
+  /// Illustration 3D sur un halo clair, a la taille de l'embleme.
+  Widget _buildImage(String image) {
+    final requested =
+        [width ?? 200, height ?? 200].reduce((a, b) => a < b ? a : b);
+    final size = requested > _maxEmblemSize ? _maxEmblemSize : requested;
+
+    return SizedBox(
+      width: width != null && width! < _maxEmblemSize ? width : size,
+      height: height != null && height! < _maxEmblemSize ? height : size,
+      child: Center(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: AppTheme.primaryLight,
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: SceneImage(image, size: size * 0.66),
+        ),
       ),
     );
   }

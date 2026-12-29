@@ -9,6 +9,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../data/services/worker_stripe_service.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Paiements du deneigeur : etat de son compte Stripe, solde et versements
 /// recus. La configuration se fait chez Stripe ; l'ecran se met a jour au
@@ -158,42 +160,55 @@ class _WorkerPaymentsTabState extends State<WorkerPaymentsTab>
     }
 
     return SafeArea(
+      top: false,
       child: RefreshIndicator(
         color: AppTheme.primary,
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          padding: const EdgeInsets.only(bottom: 32),
           children: [
-            Text(l10n.worker_payments, style: AppTheme.headlineLarge),
-            const SizedBox(height: 16),
-            if (_error != null)
-              _ErrorCard(message: _error!, onRetry: _load)
-            else ...[
-              if (_account == _AccountState.active) ...[
-                _buildBalance(l10n),
-                const SizedBox(height: 16),
-              ],
-              _buildAccountCard(l10n),
-              if (_upcoming.isNotEmpty) ...[
-                const SizedBox(height: 24),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 8),
-                  child: Text(l10n.paymentsW_upcoming,
-                      style: AppTheme.headlineSmall),
-                ),
-                _buildUpcoming(l10n),
-              ],
-              if (_account == _AccountState.active) ...[
-                const SizedBox(height: 24),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 8),
-                  child: Text(l10n.paymentsW_transfers,
-                      style: AppTheme.headlineSmall),
-                ),
-                _buildTransfers(l10n),
-              ],
-            ],
+            GradientAppBar(
+              compact: true,
+              title: l10n.worker_payments,
+              image: PromoImages.bank,
+              colors: PromoGradients.ember,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_error != null)
+                    _ErrorCard(message: _error!, onRetry: _load)
+                  else ...[
+                    if (_account == _AccountState.active) ...[
+                      _buildBalance(l10n),
+                      const SizedBox(height: 16),
+                    ],
+                    _buildAccountCard(l10n),
+                    if (_upcoming.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text(l10n.paymentsW_upcoming,
+                            style: AppTheme.headlineSmall),
+                      ),
+                      _buildUpcoming(l10n),
+                    ],
+                    if (_account == _AccountState.active) ...[
+                      const SizedBox(height: 24),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text(l10n.paymentsW_transfers,
+                            style: AppTheme.headlineSmall),
+                      ),
+                      _buildTransfers(l10n),
+                    ],
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),

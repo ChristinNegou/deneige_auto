@@ -10,6 +10,8 @@ import '../../auth/presentation/bloc/auth_bloc.dart';
 import '../../auth/presentation/bloc/auth_event.dart';
 import '../../legal/presentation/pages/legal_page.dart';
 import '../presentation/bloc/settings_bloc.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -78,9 +80,10 @@ class _SettingsPageState extends State<SettingsPage> {
         builder: (context, state) {
           return Scaffold(
             backgroundColor: AppTheme.background,
-            appBar: AppBar(
-              title: Text(l10n.settings_title),
-              backgroundColor: AppTheme.surface,
+            appBar: GradientAppBar(
+              title: l10n.settings_title,
+              image: PromoImages.gear,
+              colors: PromoGradients.night,
             ),
             body: state.isLoading
                 ? const Center(child: CircularProgressIndicator())

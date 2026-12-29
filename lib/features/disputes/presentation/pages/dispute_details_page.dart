@@ -10,6 +10,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Detail d'un litige, vu par le client ou par le deneigeur : ou il en est,
 /// la plainte, la reponse, la decision, et ce que chacun peut faire.
@@ -184,11 +186,10 @@ class _DisputeDetailsPageState extends State<DisputeDetailsPage> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(l10n.dispute_details, style: AppTheme.labelMedium),
-        centerTitle: true,
-        backgroundColor: AppTheme.background,
-        surfaceTintColor: Colors.transparent,
+      appBar: GradientAppBar(
+        title: l10n.dispute_details,
+        image: PromoImages.balanceScale,
+        colors: PromoGradients.ember,
       ),
       body: _isLoading
           ? Center(child: CircularProgressIndicator(color: AppTheme.primary))

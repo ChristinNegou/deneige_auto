@@ -9,6 +9,8 @@ import '../../../../../l10n/app_localizations.dart';
 import '../bloc/verification_bloc.dart';
 import '../bloc/verification_event.dart';
 import '../bloc/verification_state.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class SelfieCapturePageContent extends StatefulWidget {
   final File idFront;
@@ -82,11 +84,10 @@ class _SelfieCapturePageContentState extends State<SelfieCapturePageContent> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(AppLocalizations.of(context)!.verification_selfie),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
+      appBar: GradientAppBar(
+        title: AppLocalizations.of(context)!.verification_selfie,
+        image: PromoImages.cameraWithFlash,
+        colors: PromoGradients.ember,
       ),
       body: BlocListener<VerificationBloc, VerificationState>(
         listener: (context, state) {

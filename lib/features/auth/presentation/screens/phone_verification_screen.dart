@@ -8,6 +8,8 @@ import '../../../../l10n/app_localizations.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Écran de vérification du numéro de téléphone par SMS OTP
 class PhoneVerificationScreen extends StatefulWidget {
@@ -215,10 +217,10 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       },
       child: Scaffold(
         backgroundColor: AppTheme.background,
-        appBar: AppBar(
-          title:
-              Text(l10n.phoneVerification_title, style: AppTheme.labelMedium),
-          centerTitle: true,
+        appBar: GradientAppBar(
+          title: l10n.phoneVerification_title,
+          image: PromoImages.mobilePhone,
+          colors: PromoGradients.teal,
         ),
         body: SafeArea(
           child: SingleChildScrollView(

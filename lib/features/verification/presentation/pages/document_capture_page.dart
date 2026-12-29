@@ -8,6 +8,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../../l10n/app_localizations.dart';
 import '../bloc/verification_bloc.dart';
 import 'selfie_capture_page.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class DocumentCapturePage extends StatefulWidget {
   const DocumentCapturePage({super.key});
@@ -161,11 +163,10 @@ class _DocumentCapturePageState extends State<DocumentCapturePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(AppLocalizations.of(context)!.verification_idDocument),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
+      appBar: GradientAppBar(
+        title: AppLocalizations.of(context)!.verification_idDocument,
+        image: PromoImages.idCard,
+        colors: PromoGradients.ember,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),

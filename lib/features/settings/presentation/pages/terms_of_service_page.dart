@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../../l10n/app_localizations.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class TermsOfServicePage extends StatelessWidget {
   const TermsOfServicePage({super.key});
@@ -10,9 +12,10 @@ class TermsOfServicePage extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(l10n.settings_termsOfService),
-        backgroundColor: AppTheme.surface,
+      appBar: GradientAppBar(
+        title: l10n.settings_termsOfService,
+        image: PromoImages.pageFacingUp,
+        colors: PromoGradients.night,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),

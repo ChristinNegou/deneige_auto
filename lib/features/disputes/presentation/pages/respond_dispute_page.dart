@@ -7,6 +7,8 @@ import '../../../../core/network/dio_client.dart';
 import '../../../../core/services/dispute_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Reponse du defendeur (le deneigeur, le plus souvent) a un litige : la
 /// plainte, sa version, et ses photos. Les photos sont envoyees au serveur
@@ -164,11 +166,10 @@ class _RespondDisputePageState extends State<RespondDisputePage> {
       canPop: !_sending,
       child: Scaffold(
         backgroundColor: AppTheme.background,
-        appBar: AppBar(
-          title: Text(l10n.dispute_respondTitle, style: AppTheme.labelMedium),
-          centerTitle: true,
-          backgroundColor: AppTheme.background,
-          surfaceTintColor: Colors.transparent,
+        appBar: GradientAppBar(
+          title: l10n.dispute_respondTitle,
+          image: PromoImages.memo,
+          colors: PromoGradients.ember,
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),

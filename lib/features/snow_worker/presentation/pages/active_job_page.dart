@@ -28,6 +28,8 @@ import '../bloc/worker_jobs_bloc.dart';
 import '../widgets/directions_launcher.dart';
 import '../widgets/client_contact_row.dart';
 import '../widgets/job_labels.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Distance maximale (metres) pour confirmer l'arrivee pres de la voiture.
 const double _arrivalRadiusMeters = 200.0;
@@ -151,11 +153,10 @@ class _ActiveJobPageState extends State<ActiveJobPage> {
       },
       child: Scaffold(
         backgroundColor: AppTheme.background,
-        appBar: AppBar(
-          backgroundColor: AppTheme.background,
-          surfaceTintColor: Colors.transparent,
-          title: Text(l10n.activeJ_title, style: AppTheme.labelLarge),
-          centerTitle: true,
+        appBar: GradientAppBar(
+          title: l10n.activeJ_title,
+          image: PromoImages.stopwatch,
+          colors: PromoGradients.ember,
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),

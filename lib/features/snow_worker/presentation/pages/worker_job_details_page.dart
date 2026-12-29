@@ -25,6 +25,8 @@ import '../../../disputes/presentation/pages/create_dispute_page.dart';
 import '../../../../core/utils/money.dart';
 import '../widgets/job_labels.dart';
 import 'package:intl/intl.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class WorkerJobDetailsPage extends StatefulWidget {
   final WorkerJob job;
@@ -193,14 +195,12 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(AppTheme.systemOverlayStyle);
-
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: _buildHeader(context),
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
@@ -238,27 +238,17 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 16),
-          Text(
-            AppLocalizations.of(context)!.worker_jobDetails,
-            style: AppTheme.headlineMedium,
-          ),
-          const Spacer(),
-          StatusBadge(
-            label: _getStatusLabel(job.status),
-            color: _getStatusColor(job.status),
-          ),
-        ],
-      ),
+  PreferredSizeWidget _buildHeader(BuildContext context) {
+    return GradientAppBar(
+      title: AppLocalizations.of(context)!.worker_jobDetails,
+      image: PromoImages.compass,
+      colors: PromoGradients.ember,
+      actions: [
+        StatusBadge(
+          label: _getStatusLabel(job.status),
+          color: _getStatusColor(job.status),
+        ),
+      ],
     );
   }
 

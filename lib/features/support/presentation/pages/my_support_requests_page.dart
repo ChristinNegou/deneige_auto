@@ -6,6 +6,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/support_request.dart';
 import '../../domain/repositories/support_repository.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Demandes envoyees au support, avec leur statut et les reponses completes.
 class MySupportRequestsPage extends StatefulWidget {
@@ -40,7 +42,11 @@ class _MySupportRequestsPageState extends State<MySupportRequestsPage> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(title: Text(l10n.support_myRequests)),
+      appBar: GradientAppBar(
+        title: l10n.support_myRequests,
+        image: PromoImages.cardIndexDividers,
+        colors: PromoGradients.teal,
+      ),
       body: FutureBuilder<List<SupportRequest>>(
         future: _requests,
         builder: (context, snapshot) {

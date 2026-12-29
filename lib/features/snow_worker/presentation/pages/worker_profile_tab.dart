@@ -12,6 +12,7 @@ import '../../../../core/di/injection_container.dart';
 import '../../../../core/services/locale_service.dart';
 import '../../../../core/services/theme_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
@@ -128,7 +129,9 @@ class _WorkerProfileTabState extends State<WorkerProfileTab>
   Widget build(BuildContext context) {
     super.build(context);
 
+    // L'en-tete en degrade passe sous la barre d'etat
     return SafeArea(
+      top: false,
       child: BlocListener<WorkerAvailabilityBloc, WorkerAvailabilityState>(
         listener: (context, state) {
           if (state is WorkerAvailabilityLoaded && _isLoading) {
@@ -221,109 +224,120 @@ class _WorkerProfileTabState extends State<WorkerProfileTab>
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: const EdgeInsets.only(bottom: 32),
       children: [
         _buildProfileHeader(),
-        const SizedBox(height: 28),
-        _SectionTitle(l10n.worker_myEquipment),
-        _Group(children: [_buildEquipment(l10n)]),
-        const SizedBox(height: 24),
-        _SectionTitle(l10n.workerP_work),
-        _Group(children: [
-          _Row(
-            title: l10n.workerP_maxJobs,
-            subtitle: l10n.workerP_maxJobsHelp,
-            trailing: _Counter(
-              value: _maxActiveJobs,
-              min: 1,
-              max: 5,
-              onChanged: (v) => _update(() => _maxActiveJobs = v),
-            ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SectionTitle(l10n.worker_myEquipment),
+              _Group(children: [_buildEquipment(l10n)]),
+              const SizedBox(height: 24),
+              _SectionTitle(l10n.workerP_work),
+              _Group(children: [
+                _Row(
+                  title: l10n.workerP_maxJobs,
+                  subtitle: l10n.workerP_maxJobsHelp,
+                  trailing: _Counter(
+                    value: _maxActiveJobs,
+                    min: 1,
+                    max: 5,
+                    onChanged: (v) => _update(() => _maxActiveJobs = v),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 24),
+              _SectionTitle(l10n.worker_notifications),
+              _Group(children: [
+                _Row(
+                  title: l10n.workerP_newJobs,
+                  subtitle: l10n.workerP_newJobsHelp,
+                  trailing: Switch(
+                    value: _notifyNewJobs,
+                    onChanged: (v) => _update(() => _notifyNewJobs = v),
+                  ),
+                  onTap: () => _update(() => _notifyNewJobs = !_notifyNewJobs),
+                ),
+                _Row(
+                  title: l10n.workerP_tips,
+                  subtitle: l10n.workerP_tipsHelp,
+                  trailing: Switch(
+                    value: _notifyTips,
+                    onChanged: (v) => _update(() => _notifyTips = v),
+                  ),
+                  onTap: () => _update(() => _notifyTips = !_notifyTips),
+                ),
+              ]),
+              const SizedBox(height: 24),
+              _SectionTitle(l10n.workerP_app),
+              _Group(children: [
+                _Row(
+                  icon: Icons.dark_mode_outlined,
+                  title: l10n.settings_darkTheme,
+                  trailing: Switch(
+                    value: _themeService.isDark,
+                    onChanged: _themeService.setDark,
+                  ),
+                  onTap: () => _themeService.setDark(!_themeService.isDark),
+                ),
+                _Row(
+                  icon: Icons.language_rounded,
+                  title: l10n.settings_language,
+                  trailing: DropdownButton<String>(
+                    value: _localeService.locale.languageCode,
+                    underline: const SizedBox(),
+                    dropdownColor: AppTheme.surfaceElevated,
+                    isDense: true,
+                    style: AppTheme.labelLarge,
+                    items: [
+                      DropdownMenuItem(
+                          value: 'fr',
+                          child: Text(l10n.settings_languageFrench)),
+                      DropdownMenuItem(
+                          value: 'en',
+                          child: Text(l10n.settings_languageEnglish)),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        _localeService.setLocale(Locale(value));
+                      }
+                    },
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 24),
+              _SectionTitle(l10n.worker_account),
+              _Group(children: [
+                _Row(
+                  icon: Icons.gavel_outlined,
+                  title: l10n.profile_myDisputes,
+                  trailing: Icon(Icons.chevron_right_rounded,
+                      color: AppTheme.textTertiary),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const MyDisputesPage()),
+                  ),
+                ),
+                _Row(
+                  icon: Icons.help_outline_rounded,
+                  title: l10n.worker_helpSupport,
+                  trailing: Icon(Icons.chevron_right_rounded,
+                      color: AppTheme.textTertiary),
+                  onTap: () =>
+                      Navigator.pushNamed(context, AppRoutes.workerHelpSupport),
+                ),
+                _Row(
+                  icon: Icons.logout_rounded,
+                  title: l10n.common_logout,
+                  destructive: true,
+                  onTap: () => _showLogoutDialog(context),
+                ),
+              ]),
+            ],
           ),
-        ]),
-        const SizedBox(height: 24),
-        _SectionTitle(l10n.worker_notifications),
-        _Group(children: [
-          _Row(
-            title: l10n.workerP_newJobs,
-            subtitle: l10n.workerP_newJobsHelp,
-            trailing: Switch(
-              value: _notifyNewJobs,
-              onChanged: (v) => _update(() => _notifyNewJobs = v),
-            ),
-            onTap: () => _update(() => _notifyNewJobs = !_notifyNewJobs),
-          ),
-          _Row(
-            title: l10n.workerP_tips,
-            subtitle: l10n.workerP_tipsHelp,
-            trailing: Switch(
-              value: _notifyTips,
-              onChanged: (v) => _update(() => _notifyTips = v),
-            ),
-            onTap: () => _update(() => _notifyTips = !_notifyTips),
-          ),
-        ]),
-        const SizedBox(height: 24),
-        _SectionTitle(l10n.workerP_app),
-        _Group(children: [
-          _Row(
-            icon: Icons.dark_mode_outlined,
-            title: l10n.settings_darkTheme,
-            trailing: Switch(
-              value: _themeService.isDark,
-              onChanged: _themeService.setDark,
-            ),
-            onTap: () => _themeService.setDark(!_themeService.isDark),
-          ),
-          _Row(
-            icon: Icons.language_rounded,
-            title: l10n.settings_language,
-            trailing: DropdownButton<String>(
-              value: _localeService.locale.languageCode,
-              underline: const SizedBox(),
-              dropdownColor: AppTheme.surfaceElevated,
-              isDense: true,
-              style: AppTheme.labelLarge,
-              items: [
-                DropdownMenuItem(
-                    value: 'fr', child: Text(l10n.settings_languageFrench)),
-                DropdownMenuItem(
-                    value: 'en', child: Text(l10n.settings_languageEnglish)),
-              ],
-              onChanged: (value) {
-                if (value != null) _localeService.setLocale(Locale(value));
-              },
-            ),
-          ),
-        ]),
-        const SizedBox(height: 24),
-        _SectionTitle(l10n.worker_account),
-        _Group(children: [
-          _Row(
-            icon: Icons.gavel_outlined,
-            title: l10n.profile_myDisputes,
-            trailing:
-                Icon(Icons.chevron_right_rounded, color: AppTheme.textTertiary),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MyDisputesPage()),
-            ),
-          ),
-          _Row(
-            icon: Icons.help_outline_rounded,
-            title: l10n.worker_helpSupport,
-            trailing:
-                Icon(Icons.chevron_right_rounded, color: AppTheme.textTertiary),
-            onTap: () =>
-                Navigator.pushNamed(context, AppRoutes.workerHelpSupport),
-          ),
-          _Row(
-            icon: Icons.logout_rounded,
-            title: l10n.common_logout,
-            destructive: true,
-            onTap: () => _showLogoutDialog(context),
-          ),
-        ]),
+        ),
       ],
     );
   }
@@ -391,96 +405,116 @@ class _WorkerProfileTabState extends State<WorkerProfileTab>
           userPhone = authState.user.phoneNumber ?? '';
         }
 
-        return Row(
-          children: [
-            GestureDetector(
-              onTap: _isUploadingPhoto ? null : _showPhotoOptions,
-              child: Stack(
-                children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: ClipOval(
-                      child: _isUploadingPhoto
-                          ? Center(
-                              child: SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppTheme.onPrimary,
-                                ),
-                              ),
-                            )
-                          : _photoUrl != null && _photoUrl!.isNotEmpty
-                              ? CachedNetworkImage(
-                                  imageUrl: _photoUrl!,
-                                  fit: BoxFit.cover,
-                                  width: 72,
-                                  height: 72,
-                                  placeholder: (_, __) =>
-                                      _buildInitials(userName),
-                                  errorWidget: (_, __, ___) =>
-                                      _buildInitials(userName),
-                                )
-                              : _buildInitials(userName),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: Container(
-                      width: 26,
-                      height: 26,
+        const onColor = PromoGradients.onGradient;
+        return Container(
+          padding: EdgeInsets.fromLTRB(
+              20, MediaQuery.of(context).padding.top + 20, 16, 24),
+          decoration: BoxDecoration(
+            gradient: PromoGradients.linear(PromoGradients.ember),
+            borderRadius:
+                const BorderRadius.vertical(bottom: Radius.circular(28)),
+          ),
+          child: Row(
+            children: [
+              GestureDetector(
+                onTap: _isUploadingPhoto ? null : _showPhotoOptions,
+                child: Stack(
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
                       decoration: BoxDecoration(
-                        color: AppTheme.surface,
+                        color: onColor.withValues(alpha: 0.22),
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.border),
+                        border: Border.all(color: onColor, width: 2),
                       ),
-                      child: Icon(Icons.photo_camera_outlined,
-                          size: 14, color: AppTheme.textPrimary),
+                      child: ClipOval(
+                        child: _isUploadingPhoto
+                            ? Center(
+                                child: SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppTheme.onPrimary,
+                                  ),
+                                ),
+                              )
+                            : _photoUrl != null && _photoUrl!.isNotEmpty
+                                ? CachedNetworkImage(
+                                    imageUrl: _photoUrl!,
+                                    fit: BoxFit.cover,
+                                    width: 72,
+                                    height: 72,
+                                    placeholder: (_, __) =>
+                                        _buildInitials(userName),
+                                    errorWidget: (_, __, ___) =>
+                                        _buildInitials(userName),
+                                  )
+                                : _buildInitials(userName),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          userName,
-                          style: AppTheme.headlineMedium,
-                          overflow: TextOverflow.ellipsis,
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppTheme.border),
                         ),
+                        child: Icon(Icons.photo_camera_outlined,
+                            size: 14, color: AppTheme.textPrimary),
                       ),
-                      if (_isUserVerified(authState)) ...[
-                        const SizedBox(width: 6),
-                        Icon(Icons.verified_rounded,
-                            color: AppTheme.info, size: 18),
-                      ],
-                    ],
-                  ),
-                  if (userEmail.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(userEmail,
-                        style: AppTheme.bodySmall,
-                        overflow: TextOverflow.ellipsis),
+                    ),
                   ],
-                  if (userPhone.isNotEmpty)
-                    Text(userPhone, style: AppTheme.bodySmall),
-                ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            userName,
+                            style: AppTheme.headlineMedium
+                                .copyWith(color: onColor),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (_isUserVerified(authState)) ...[
+                          const SizedBox(width: 6),
+                          const Icon(Icons.verified_rounded,
+                              color: onColor, size: 18),
+                        ],
+                      ],
+                    ),
+                    if (userEmail.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(userEmail,
+                          style: AppTheme.bodySmall
+                              .copyWith(color: onColor.withValues(alpha: 0.85)),
+                          overflow: TextOverflow.ellipsis),
+                    ],
+                    if (userPhone.isNotEmpty)
+                      Text(userPhone,
+                          style: AppTheme.bodySmall.copyWith(
+                              color: onColor.withValues(alpha: 0.85))),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Transform.rotate(
+                angle: -0.08,
+                child: const SceneImage(PromoImages.trophy, size: 56),
+              ),
+            ],
+          ),
         );
       },
     );

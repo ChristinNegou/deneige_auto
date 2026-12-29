@@ -8,6 +8,8 @@ import '../../../../core/utils/money.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/worker_stats.dart';
 import '../bloc/worker_stats_bloc.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 enum _Period { today, last7, month }
 
@@ -45,6 +47,7 @@ class _WorkerEarningsTabState extends State<WorkerEarningsTab>
     final l10n = AppLocalizations.of(context)!;
 
     return SafeArea(
+      top: false,
       child: BlocBuilder<WorkerStatsBloc, WorkerStatsState>(
         builder: (context, state) {
           if (state is WorkerStatsError) {
@@ -59,30 +62,43 @@ class _WorkerEarningsTabState extends State<WorkerEarningsTab>
             color: AppTheme.primary,
             onRefresh: () async => _loadData(),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              padding: const EdgeInsets.only(bottom: 32),
               children: [
-                Text(l10n.earnings_myEarnings, style: AppTheme.headlineLarge),
-                const SizedBox(height: 16),
-                _PeriodSelector(
-                  value: _period,
-                  onChanged: (p) => setState(() => _period = p),
+                GradientAppBar(
+                  compact: true,
+                  title: l10n.earnings_myEarnings,
+                  image: PromoImages.chartIncreasing,
+                  colors: PromoGradients.ember,
                 ),
-                const SizedBox(height: 16),
-                _buildHero(l10n, state.stats, state.earnings),
-                const SizedBox(height: 8),
-                Text(l10n.earningsT_share, style: AppTheme.bodySmall),
-                if (_period == _Period.today)
-                  ..._buildTodayExtras(l10n, state.stats.today),
-                if (_period == _Period.last7 && state.earnings != null) ...[
-                  const SizedBox(height: 20),
-                  _DailyChart(earnings: state.earnings!),
-                ],
-                if (_period == _Period.month) ...[
-                  const SizedBox(height: 20),
-                  _buildAllTime(l10n, state.stats.allTime),
-                ],
-                const SizedBox(height: 20),
-                _HistoryLink(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _PeriodSelector(
+                        value: _period,
+                        onChanged: (p) => setState(() => _period = p),
+                      ),
+                      const SizedBox(height: 16),
+                      _buildHero(l10n, state.stats, state.earnings),
+                      const SizedBox(height: 8),
+                      Text(l10n.earningsT_share, style: AppTheme.bodySmall),
+                      if (_period == _Period.today)
+                        ..._buildTodayExtras(l10n, state.stats.today),
+                      if (_period == _Period.last7 &&
+                          state.earnings != null) ...[
+                        const SizedBox(height: 20),
+                        _DailyChart(earnings: state.earnings!),
+                      ],
+                      if (_period == _Period.month) ...[
+                        const SizedBox(height: 20),
+                        _buildAllTime(l10n, state.stats.allTime),
+                      ],
+                      const SizedBox(height: 20),
+                      _HistoryLink(),
+                    ],
+                  ),
+                ),
               ],
             ),
           );

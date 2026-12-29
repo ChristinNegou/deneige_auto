@@ -6,6 +6,8 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../home/presentation/bloc/home_bloc.dart';
 import '../../../home/presentation/bloc/home_event.dart';
 import '../../../home/presentation/bloc/home_state.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class WeatherPage extends StatelessWidget {
   const WeatherPage({super.key});
@@ -26,8 +28,10 @@ class WeatherView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.weather_title),
+      appBar: GradientAppBar(
+        title: l10n.weather_title,
+        image: PromoImages.cloudWithSnow,
+        colors: PromoGradients.teal,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),

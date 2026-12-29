@@ -6,6 +6,8 @@ import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../reservation/domain/entities/reservation.dart';
 import 'tip_picker.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class ServiceCompletedDialog extends StatefulWidget {
   final Reservation reservation;
@@ -335,13 +337,10 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
       MaterialPageRoute(
         builder: (context) => Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            backgroundColor: AppTheme.background,
-            iconTheme: IconThemeData(color: AppTheme.textPrimary),
-            title: Text(
-              AppLocalizations.of(context)!.rateTip_resultPhoto,
-              style: TextStyle(color: AppTheme.textPrimary),
-            ),
+          appBar: GradientAppBar(
+            title: AppLocalizations.of(context)!.rateTip_resultPhoto,
+            image: PromoImages.sparkles,
+            colors: PromoGradients.teal,
           ),
           body: Center(
             child: InteractiveViewer(

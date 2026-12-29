@@ -12,6 +12,8 @@ import '../../../../core/widgets/app_illustration.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../bloc/vehicule_bloc.dart';
 import '../widgets/vehicle_visuals.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class VehiclesListPage extends StatelessWidget {
   const VehiclesListPage({super.key});
@@ -32,10 +34,10 @@ class VehiclesListView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: _buildHeader(context),
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
               child: BlocConsumer<VehicleBloc, VehicleState>(
                 listener: (context, state) {
@@ -86,22 +88,11 @@ class VehiclesListView extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 20, 12),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            AppLocalizations.of(context)!.vehicle_myVehicles,
-            style: AppTheme.headlineMedium,
-          ),
-        ],
-      ),
+  PreferredSizeWidget _buildHeader(BuildContext context) {
+    return GradientAppBar(
+      title: AppLocalizations.of(context)!.vehicle_myVehicles,
+      image: PromoImages.sportUtilityVehicle,
+      colors: PromoGradients.night,
     );
   }
 

@@ -6,6 +6,8 @@ import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/payment_method.dart' show CardBrand;
 import '../bloc/payment_methods_bloc.dart';
 import '../widgets/card_brand_mark.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class AddPaymentMethodScreen extends StatefulWidget {
   const AddPaymentMethodScreen({super.key});
@@ -24,12 +26,10 @@ class _AddPaymentMethodScreenState extends State<AddPaymentMethodScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(
-          AppLocalizations.of(context)!.addCard_title,
-          style: AppTheme.labelMedium,
-        ),
-        centerTitle: true,
+      appBar: GradientAppBar(
+        title: AppLocalizations.of(context)!.addCard_title,
+        image: PromoImages.creditCard,
+        colors: PromoGradients.violet,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           onPressed: () => Navigator.pop(context),

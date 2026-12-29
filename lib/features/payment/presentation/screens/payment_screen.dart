@@ -9,6 +9,8 @@ import '../bloc/payment_methods_bloc.dart';
 import '../../data/payment_service.dart';
 import '../../../../core/network/dio_client.dart';
 import '../widgets/card_brand_mark.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Resultat de l'etape qui suit le paiement (creation de la reservation).
 class PaidOutcome {
@@ -101,9 +103,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
         canPop: !_busy,
         child: Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            title: Text(l10n.payment_title, style: AppTheme.labelMedium),
-            centerTitle: true,
+          appBar: GradientAppBar(
+            title: l10n.payment_title,
+            image: PromoImages.dollarBanknote,
+            colors: PromoGradients.violet,
             leading: _busy
                 ? const SizedBox.shrink()
                 : IconButton(

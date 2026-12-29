@@ -6,6 +6,8 @@ import '../../../../core/network/dio_client.dart';
 import '../../../../core/services/dispute_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Ajout de preuves a un litige ouvert (client ou deneigeur) : des photos et
 /// une courte explication. Le serveur range celles du defendeur avec sa
@@ -175,11 +177,10 @@ class _AddEvidencePageState extends State<AddEvidencePage> {
       canPop: !_sending,
       child: Scaffold(
         backgroundColor: AppTheme.background,
-        appBar: AppBar(
-          title: Text(l10n.dispute_addEvidence, style: AppTheme.labelMedium),
-          centerTitle: true,
-          backgroundColor: AppTheme.background,
-          surfaceTintColor: Colors.transparent,
+        appBar: GradientAppBar(
+          title: l10n.dispute_addEvidence,
+          image: PromoImages.cameraWithFlash,
+          colors: PromoGradients.ember,
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),

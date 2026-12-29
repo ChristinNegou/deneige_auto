@@ -7,6 +7,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_illustration.dart';
 import '../../../../l10n/app_localizations.dart';
 import 'dispute_details_page.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class MyDisputesPage extends StatefulWidget {
   const MyDisputesPage({super.key});
@@ -60,17 +62,13 @@ class _MyDisputesPageState extends State<MyDisputesPage> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(
-          l10n.dispute_myDisputes,
-          style: TextStyle(color: AppTheme.textPrimary),
-        ),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
+      appBar: GradientAppBar(
+        title: l10n.dispute_myDisputes,
+        image: PromoImages.bookmarkTabs,
+        colors: PromoGradients.ember,
         actions: [
           IconButton(
-            icon: Icon(Icons.refresh, color: AppTheme.textPrimary),
+            icon: Icon(Icons.refresh),
             onPressed: _loadDisputes,
           ),
         ],

@@ -25,6 +25,8 @@ import '../../../chat/presentation/pages/chat_screen.dart';
 import '../../../disputes/presentation/pages/report_no_show_page.dart';
 import '../../../disputes/presentation/pages/create_dispute_page.dart';
 import '../../../payment/data/tip_payment.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class ReservationDetailsPage extends StatelessWidget {
   final String reservationId;
@@ -113,10 +115,10 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
         if (state.isLoading && reservation == null) {
           return Scaffold(
             backgroundColor: AppTheme.background,
-            appBar: AppBar(
-              title:
-                  Text(l10n.reservation_details, style: AppTheme.labelMedium),
-              centerTitle: true,
+            appBar: GradientAppBar(
+              title: l10n.reservation_details,
+              image: PromoImages.ticket,
+              colors: PromoGradients.night,
             ),
             body: Center(
               child: CircularProgressIndicator(color: AppTheme.primary),
@@ -128,11 +130,10 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
 
         return Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            backgroundColor: AppTheme.background,
-            surfaceTintColor: Colors.transparent,
-            title: Text(l10n.reservation_details, style: AppTheme.labelMedium),
-            centerTitle: true,
+          appBar: GradientAppBar(
+            title: l10n.reservation_details,
+            image: PromoImages.ticket,
+            colors: PromoGradients.night,
           ),
           body: RefreshIndicator(
             color: AppTheme.primary,
@@ -170,9 +171,10 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(l10n.reservation_details, style: AppTheme.labelMedium),
-        centerTitle: true,
+      appBar: GradientAppBar(
+        title: l10n.reservation_details,
+        image: PromoImages.ticket,
+        colors: PromoGradients.night,
       ),
       body: Center(
         child: Padding(
@@ -640,11 +642,10 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
       MaterialPageRoute(
         builder: (context) => Scaffold(
           backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
-            systemOverlayStyle: SystemUiOverlayStyle.light,
-            title: Text(title, style: const TextStyle(color: Colors.white)),
+          appBar: GradientAppBar(
+            title: title,
+            image: PromoImages.ticket,
+            colors: PromoGradients.night,
           ),
           body: Center(
             child: InteractiveViewer(

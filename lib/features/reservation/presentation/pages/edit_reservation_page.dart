@@ -11,6 +11,8 @@ import '../../domain/entities/vehicle.dart';
 import '../widgets/address_autocomplete_field.dart';
 import '../widgets/service_option_info.dart';
 import '../bloc/edit_reservation_bloc.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class EditReservationPage extends StatelessWidget {
   final Reservation reservation;
@@ -95,7 +97,11 @@ class _EditReservationViewState extends State<EditReservationView> {
       builder: (context, state) {
         if (state.isLoadingData) {
           return Scaffold(
-            appBar: AppBar(title: Text(l10n.reservation_editTitle)),
+            appBar: GradientAppBar(
+              title: l10n.reservation_editTitle,
+              image: PromoImages.pencil,
+              colors: PromoGradients.night,
+            ),
             body: const Center(child: CircularProgressIndicator()),
           );
         }
@@ -104,7 +110,11 @@ class _EditReservationViewState extends State<EditReservationView> {
         if (state.originalReservation != null &&
             !state.originalReservation!.canBeEdited) {
           return Scaffold(
-            appBar: AppBar(title: Text(l10n.reservation_editTitle)),
+            appBar: GradientAppBar(
+              title: l10n.reservation_editTitle,
+              image: PromoImages.pencil,
+              colors: PromoGradients.night,
+            ),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24.0),
@@ -150,8 +160,10 @@ class _EditReservationViewState extends State<EditReservationView> {
         }
 
         return Scaffold(
-          appBar: AppBar(
-            title: Text(l10n.reservation_editTitle),
+          appBar: GradientAppBar(
+            title: l10n.reservation_editTitle,
+            image: PromoImages.pencil,
+            colors: PromoGradients.night,
           ),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),

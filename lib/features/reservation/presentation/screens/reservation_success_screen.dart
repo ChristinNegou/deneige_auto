@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../l10n/app_localizations.dart';
 
 /// Ce que l'ecran de confirmation affiche de la reservation qui vient d'etre
@@ -50,33 +51,61 @@ class ReservationSuccessScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Confirmation : degrade et illustrations 3D
                       Container(
-                        width: 56,
-                        height: 56,
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
                         decoration: BoxDecoration(
-                          color: AppTheme.primary,
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusLG),
+                          gradient: PromoGradients.linear(PromoGradients.night),
+                          borderRadius: BorderRadius.circular(28),
                         ),
-                        child: Icon(Icons.check_rounded,
-                            color: AppTheme.onPrimary, size: 32),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(
+                              height: 150,
+                              child: Center(
+                                child: AspectRatio(
+                                  aspectRatio: 1.5,
+                                  child: IllustrationScene(
+                                    main: PromoImages.partyPopper,
+                                    mainSize: 100,
+                                    accents: [
+                                      SceneAccent(PromoImages.checkMark,
+                                          alignment: Alignment(0.95, 0.8),
+                                          size: 52,
+                                          angle: 0.12),
+                                      SceneAccent(PromoImages.snowflake,
+                                          alignment: Alignment(-0.9, -0.7),
+                                          size: 40,
+                                          angle: -0.2),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              l10n.reservationSuccess_title,
+                              style: AppTheme.headlineLarge
+                                  .copyWith(color: PromoGradients.onGradient),
+                            ),
+                            if (args.amount != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                l10n.reservationSuccess_paid(
+                                    money.format(args.amount)),
+                                style: AppTheme.bodyLarge.copyWith(
+                                    color: PromoGradients.onGradient
+                                        .withValues(alpha: 0.82)),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 20),
-                      Text(l10n.reservationSuccess_title,
-                          style: AppTheme.headlineLarge),
-                      if (args.amount != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          l10n.reservationSuccess_paid(
-                              money.format(args.amount)),
-                          style: AppTheme.bodyLarge
-                              .copyWith(color: AppTheme.textSecondary),
-                        ),
-                      ],
                       const SizedBox(height: 24),
                       _buildDetails(context, l10n, locale),
                       const SizedBox(height: 28),

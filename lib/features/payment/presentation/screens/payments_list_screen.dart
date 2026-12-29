@@ -11,6 +11,8 @@ import '../bloc/payment_history_bloc.dart';
 import '../bloc/payment_methods_bloc.dart';
 import '../widgets/card_brand_mark.dart';
 import 'package:intl/intl.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class PaymentsListScreen extends StatelessWidget {
   const PaymentsListScreen({super.key});
@@ -60,8 +62,10 @@ class _PaymentsListScreenContentState extends State<PaymentsListScreenContent>
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(l10n.payment_payments),
+      appBar: GradientAppBar(
+        title: l10n.payment_payments,
+        image: PromoImages.receipt,
+        colors: PromoGradients.violet,
         actions: [
           IconButton(
             onPressed: () {

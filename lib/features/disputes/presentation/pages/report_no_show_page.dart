@@ -5,6 +5,8 @@ import '../../../../core/network/dio_client.dart';
 import '../../../../core/services/dispute_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class ReportNoShowPage extends StatefulWidget {
   final String reservationId;
@@ -178,14 +180,10 @@ class _ReportNoShowPageState extends State<ReportNoShowPage> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(
-          l10n.dispute_reportNoShow,
-          style: TextStyle(color: AppTheme.textPrimary),
-        ),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
+      appBar: GradientAppBar(
+        title: l10n.dispute_reportNoShow,
+        image: PromoImages.hourglassNotDone,
+        colors: PromoGradients.ember,
       ),
       body: SafeArea(
         child: SingleChildScrollView(

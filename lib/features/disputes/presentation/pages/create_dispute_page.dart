@@ -7,6 +7,8 @@ import '../../../../core/services/dispute_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Écran de création d'un litige général
 class CreateDisputePage extends StatefulWidget {
@@ -291,14 +293,10 @@ class _CreateDisputePageState extends State<CreateDisputePage> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(
-          l10n.dispute_reportProblem,
-          style: TextStyle(color: AppTheme.textPrimary),
-        ),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
+      appBar: GradientAppBar(
+        title: l10n.dispute_reportProblem,
+        image: PromoImages.warning,
+        colors: PromoGradients.ember,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
