@@ -3332,6 +3332,54 @@ abstract class AppLocalizations {
   /// **'Réserver un déneigement'**
   String get clientHome_heroCta;
 
+  /// No description provided for @clientHome_promo1Subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Un déneigeur près de chez vous s\'en occupe.'**
+  String get clientHome_promo1Subtitle;
+
+  /// No description provided for @clientHome_promo2Title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prête 30 min avant votre départ.'**
+  String get clientHome_promo2Title;
+
+  /// No description provided for @clientHome_promo2Subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réservez jusqu\'à 31 jours à l\'avance.'**
+  String get clientHome_promo2Subtitle;
+
+  /// No description provided for @clientHome_promo3Title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Paiement sécurisé par carte.'**
+  String get clientHome_promo3Title;
+
+  /// No description provided for @clientHome_promo3Subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Remboursé si ce n\'est pas fait à temps.'**
+  String get clientHome_promo3Subtitle;
+
+  /// No description provided for @clientHome_promoCta.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réserver'**
+  String get clientHome_promoCta;
+
+  /// No description provided for @clientHome_promo4Title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Des déneigeurs vérifiés.'**
+  String get clientHome_promo4Title;
+
+  /// No description provided for @clientHome_promo4Subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pièce d\'identité contrôlée et notes des clients.'**
+  String get clientHome_promo4Subtitle;
+
   /// No description provided for @clientHome_shortcuts.
   ///
   /// In fr, this message translates to:

@@ -1775,6 +1775,34 @@ class AppLocalizationsFr extends AppLocalizations {
   String get clientHome_heroCta => 'Réserver un déneigement';
 
   @override
+  String get clientHome_promo1Subtitle =>
+      'Un déneigeur près de chez vous s\'en occupe.';
+
+  @override
+  String get clientHome_promo2Title => 'Prête 30 min avant votre départ.';
+
+  @override
+  String get clientHome_promo2Subtitle =>
+      'Réservez jusqu\'à 31 jours à l\'avance.';
+
+  @override
+  String get clientHome_promo3Title => 'Paiement sécurisé par carte.';
+
+  @override
+  String get clientHome_promo3Subtitle =>
+      'Remboursé si ce n\'est pas fait à temps.';
+
+  @override
+  String get clientHome_promoCta => 'Réserver';
+
+  @override
+  String get clientHome_promo4Title => 'Des déneigeurs vérifiés.';
+
+  @override
+  String get clientHome_promo4Subtitle =>
+      'Pièce d\'identité contrôlée et notes des clients.';
+
+  @override
   String get clientHome_shortcuts => 'Raccourcis';
 
   @override

@@ -1753,6 +1753,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clientHome_heroCta => 'Book snow removal';
 
   @override
+  String get clientHome_promo1Subtitle =>
+      'A snow remover near you takes care of it.';
+
+  @override
+  String get clientHome_promo2Title => 'Ready 30 min before you leave.';
+
+  @override
+  String get clientHome_promo2Subtitle => 'Book up to 31 days ahead.';
+
+  @override
+  String get clientHome_promo3Title => 'Secure card payment.';
+
+  @override
+  String get clientHome_promo3Subtitle => 'Refunded if it isn\'t done in time.';
+
+  @override
+  String get clientHome_promoCta => 'Book now';
+
+  @override
+  String get clientHome_promo4Title => 'Verified snow removers.';
+
+  @override
+  String get clientHome_promo4Subtitle => 'ID checked and rated by clients.';
+
+  @override
   String get clientHome_shortcuts => 'Shortcuts';
 
   @override
