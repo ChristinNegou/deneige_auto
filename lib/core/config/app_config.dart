@@ -160,6 +160,9 @@ class AppConfig {
   // --- Feature Flags ---
   static bool get enableWeatherAPI => true;
   static bool get enableChatFeature => false; // V2
+  /// Bulle de l'assistant IA sur les accueils client et deneigeur.
+  /// Masquee tant que la partie IA n'est pas terminee.
+  static bool get enableAIAssistant => false;
   static bool get enableFamilySharing => false; // V2
   static bool get enableMultiBuilding => false; // V2
 

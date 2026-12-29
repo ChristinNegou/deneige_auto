@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -108,7 +109,7 @@ class _WorkerMainDashboardState extends State<WorkerMainDashboard> {
               index: _currentIndex,
               children: _pages,
             ),
-            _buildDraggableFab(context),
+            if (AppConfig.enableAIAssistant) _buildDraggableFab(context),
           ],
         ),
         bottomNavigationBar: _buildBottomNavBar(),
