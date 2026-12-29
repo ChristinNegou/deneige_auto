@@ -78,6 +78,7 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
   void dispose() {
     _refreshTimer?.cancel();
     _pulseController.dispose();
+    _verificationBloc.close();
     super.dispose();
   }
 
@@ -286,6 +287,19 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
           longitude: lng,
         ));
     context.read<WorkerStatsBloc>().add(const RefreshStats());
+    _refreshVerificationStatus();
+  }
+
+  /// Une decision de l'admin (approbation, refus) doit apparaitre sans
+  /// relancer l'app : le statut est recharge avec les travaux, tant qu'il
+  /// n'est pas approuve.
+  void _refreshVerificationStatus() {
+    final state = _verificationBloc.state;
+    if (state is VerificationStatusLoaded &&
+        state.status.status.name == 'approved') {
+      return;
+    }
+    _verificationBloc.add(const LoadVerificationStatus(silent: true));
   }
 
   @override
