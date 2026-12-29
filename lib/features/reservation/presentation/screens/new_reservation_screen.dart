@@ -6,6 +6,7 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../payment/presentation/screens/payment_screen.dart';
+import '../../domain/entities/reservation.dart';
 import '../bloc/new_reservation_bloc.dart';
 import '../bloc/new_reservation_event.dart';
 import '../bloc/new_reservation_state.dart';
@@ -15,18 +16,20 @@ import 'steps/step3_datetime.dart';
 import 'steps/step4_options.dart';
 import 'steps/step5_summary.dart';
 import 'reservation_success_screen.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class NewReservationScreen extends StatelessWidget {
-  const NewReservationScreen({super.key});
+  /// Reservation deja faite dont on reprend les informations.
+  final Reservation? reuseFrom;
+
+  const NewReservationScreen({super.key, this.reuseFrom});
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => NewReservationBloc(
-        getVehicles: sl(),
-        getParkingSpots: sl(),
-        createReservation: sl(),
-      )..add(LoadInitialData()),
+      create: (context) =>
+          sl<NewReservationBloc>()..add(LoadInitialData(reuseFrom: reuseFrom)),
       child: const NewReservationView(),
     );
   }
@@ -76,13 +79,10 @@ class NewReservationView extends StatelessWidget {
     NewReservationState state,
   ) {
     final l10n = AppLocalizations.of(context)!;
-    return AppBar(
-      title: Text(l10n.reservation_new, style: AppTheme.labelMedium),
-      centerTitle: true,
-      leading: IconButton(
-        icon: const Icon(Icons.close_rounded),
-        onPressed: () => _showCancelDialog(context),
-      ),
+    return GradientAppBar(
+      title: l10n.reservation_new,
+      image: PromoImages.snowflake,
+      colors: PromoGradients.night,
       actions: [
         if (state.isLoadingData)
           const Center(
@@ -96,6 +96,10 @@ class NewReservationView extends StatelessWidget {
             ),
           ),
       ],
+      leading: IconButton(
+        icon: const Icon(Icons.close_rounded),
+        onPressed: () => _showCancelDialog(context),
+      ),
     );
   }
 

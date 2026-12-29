@@ -17,6 +17,7 @@ import '../widgets/cancel_reservation_sheet.dart';
 import '../widgets/service_option_info.dart';
 import '../bloc/reservation_list_bloc.dart';
 import '../../../widgets/rating_tip_dialog.dart';
+import '../../../widgets/tip_picker.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../chat/presentation/bloc/chat_bloc.dart';
@@ -24,6 +25,8 @@ import '../../../chat/presentation/pages/chat_screen.dart';
 import '../../../disputes/presentation/pages/report_no_show_page.dart';
 import '../../../disputes/presentation/pages/create_dispute_page.dart';
 import '../../../payment/data/tip_payment.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class ReservationDetailsPage extends StatelessWidget {
   final String reservationId;
@@ -112,10 +115,10 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
         if (state.isLoading && reservation == null) {
           return Scaffold(
             backgroundColor: AppTheme.background,
-            appBar: AppBar(
-              title:
-                  Text(l10n.reservation_details, style: AppTheme.labelMedium),
-              centerTitle: true,
+            appBar: GradientAppBar(
+              title: l10n.reservation_details,
+              image: PromoImages.ticket,
+              colors: PromoGradients.night,
             ),
             body: Center(
               child: CircularProgressIndicator(color: AppTheme.primary),
@@ -127,11 +130,10 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
 
         return Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            backgroundColor: AppTheme.background,
-            surfaceTintColor: Colors.transparent,
-            title: Text(l10n.reservation_details, style: AppTheme.labelMedium),
-            centerTitle: true,
+          appBar: GradientAppBar(
+            title: l10n.reservation_details,
+            image: PromoImages.ticket,
+            colors: PromoGradients.night,
           ),
           body: RefreshIndicator(
             color: AppTheme.primary,
@@ -169,9 +171,10 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(l10n.reservation_details, style: AppTheme.labelMedium),
-        centerTitle: true,
+      appBar: GradientAppBar(
+        title: l10n.reservation_details,
+        image: PromoImages.ticket,
+        colors: PromoGradients.night,
       ),
       body: Center(
         child: Padding(
@@ -639,11 +642,10 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
       MaterialPageRoute(
         builder: (context) => Scaffold(
           backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
-            systemOverlayStyle: SystemUiOverlayStyle.light,
-            title: Text(title, style: const TextStyle(color: Colors.white)),
+          appBar: GradientAppBar(
+            title: title,
+            image: PromoImages.ticket,
+            colors: PromoGradients.night,
           ),
           body: Center(
             child: InteractiveViewer(
@@ -749,6 +751,8 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
       workerName: reservation.workerName ?? l10n.reservation_workerAssigned,
       servicePrice: reservation.totalPrice,
       onSubmit: (rating, tip, comment) async {
+        // Formate avant les attentes (le contexte peut ne plus etre valide)
+        final tipLabel = tip != null ? formatTip(context, tip) : '';
         final repository = sl<ReservationRepository>();
         final ratingResult = await repository.rateReservation(
           reservationId: reservation.id,
@@ -769,7 +773,9 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
               );
               switch (tipResult) {
                 case TipPaid():
-                  _notify(l10n.resDetail_tipSent(tip.toStringAsFixed(0)));
+                  _notify(l10n.resDetail_tipSent(tipLabel));
+                case TipPaidPending():
+                  _notify(l10n.tip_paidPending(tipLabel));
                 case TipCancelled():
                   _notify(l10n.resDetail_ratingSuccess);
                 case TipFailed(:final message):
@@ -813,6 +819,23 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
         ),
         const SizedBox(height: 4),
       ],
+      // Meme vehicule, emplacement, adresse et options : seule la date reste
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            Navigator.pushNamed(
+              context,
+              AppRoutes.newReservation,
+              arguments: reservation,
+            );
+          },
+          icon: const Icon(Icons.replay_rounded),
+          label: Text(l10n.reservation_bookAgain),
+        ),
+      ),
+      const SizedBox(height: 4),
       if (reservation.canBeCancelled)
         Center(
           child: TextButton(
@@ -903,7 +926,8 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
     return false;
   }
 
-  /// Probleme signalable pendant le travail, ou dans les 72 h qui suivent.
+  /// Probleme signalable pendant le travail, ou dans les 24 h qui suivent
+  /// (meme delai que le serveur).
   bool _canReportProblem(Reservation reservation) {
     if (reservation.status == ReservationStatus.cancelled ||
         reservation.workerId == null) {
@@ -912,7 +936,7 @@ class _ReservationDetailsViewState extends State<ReservationDetailsView> {
     if (reservation.status == ReservationStatus.completed) {
       final completedAt = reservation.completedAt;
       return completedAt != null &&
-          DateTime.now().difference(completedAt).inHours < 72;
+          DateTime.now().difference(completedAt).inHours < 24;
     }
     return reservation.status == ReservationStatus.inProgress ||
         reservation.status == ReservationStatus.late;

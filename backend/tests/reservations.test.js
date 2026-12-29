@@ -12,6 +12,8 @@ const {
 
 // Mock Stripe - le mock est dans __mocks__/stripe.js
 jest.mock('stripe');
+// Meme instance que celle des routes (mock partage)
+const stripe = require('stripe')();
 
 // Créer une app Express pour les tests
 const createApp = () => {
@@ -153,7 +155,12 @@ describe('Reservation Routes', () => {
 
   describe('POST /api/reservations', () => {
     it('should create a new reservation', async () => {
+      stripe.paymentIntents.retrieve.mockResolvedValue({
+        id: 'pi_new', status: 'succeeded', amount_received: 3000,
+        metadata: { userId: testUser._id.toString() },
+      });
       const reservationData = {
+        paymentIntentId: 'pi_new',
         vehicleId: testVehicle._id.toString(),
         customLocation: '456 Rue Test, Montreal',
         departureTime: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
@@ -173,6 +180,55 @@ describe('Reservation Routes', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.reservation).toBeDefined();
       expect(res.body.reservation.status).toBe('pending');
+      expect(res.body.reservation.paymentStatus).toBe('paid');
+    });
+
+    it('refuses a reservation without payment', async () => {
+      const res = await request(app)
+        .post('/api/reservations')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          vehicleId: testVehicle._id.toString(),
+          customLocation: '456 Rue Test, Montreal',
+          departureTime: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+          totalPrice: 30,
+          paymentMethod: 'card',
+          latitude: 45.5017,
+          longitude: -73.5673,
+        });
+
+      expect(res.status).toBe(402);
+      expect(res.body.code).toBe('PAYMENT_REQUIRED');
+    });
+
+    it('refuses a second reservation of the same vehicle within 2 hours, and refunds it', async () => {
+      await createTestReservation(testUser._id, testVehicle._id, {
+        status: 'assigned',
+        departureTime: new Date(Date.now() + 4 * 60 * 60 * 1000),
+      });
+      stripe.paymentIntents.retrieve.mockResolvedValue({
+        id: 'pi_new', status: 'succeeded', amount_received: 3000,
+        metadata: { userId: testUser._id.toString() },
+      });
+      stripe.refunds.create.mockClear();
+
+      const res = await request(app)
+        .post('/api/reservations')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          vehicleId: testVehicle._id.toString(),
+          customLocation: '456 Rue Test, Montreal',
+          departureTime: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+          totalPrice: 30,
+          paymentMethod: 'card',
+          paymentIntentId: 'pi_new',
+          latitude: 45.5017,
+          longitude: -73.5673,
+        });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('VEHICLE_ALREADY_BOOKED');
+      expect(res.body.refunded).toBe(true);
     });
 
     it('should fail without vehicle', async () => {
@@ -216,7 +272,6 @@ describe('Reservation Routes', () => {
     });
 
     describe('when the client already paid', () => {
-      const stripe = require('stripe')();
       const paidRequest = (overrides = {}) => ({
         vehicleId: testVehicle._id.toString(),
         customLocation: '456 Rue Test, Montreal',
@@ -310,14 +365,50 @@ describe('Reservation Routes', () => {
           .set('Authorization', `Bearer ${authToken}`)
           .send(paidRequest());
 
+        // Autre horaire : ce n'est pas une double reservation du vehicule
+        const res = await request(app)
+          .post('/api/reservations')
+          .set('Authorization', `Bearer ${authToken}`)
+          .send(paidRequest({ departureTime: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString() }));
+
+        expect(res.status).toBe(402);
+        expect(res.body.code).toBe('PAYMENT_ALREADY_USED');
+        expect(stripe.refunds.create).not.toHaveBeenCalled();
+      });
+
+      it('refuses a payment too old to be used (the orphan task refunds it)', async () => {
+        stripe.paymentIntents.retrieve.mockResolvedValue({
+          id: 'pi_orphan_1',
+          status: 'succeeded',
+          amount_received: 100000,
+          created: Math.floor(Date.now() / 1000) - 45 * 60,
+          metadata: { userId: testUser._id.toString() },
+        });
+
         const res = await request(app)
           .post('/api/reservations')
           .set('Authorization', `Bearer ${authToken}`)
           .send(paidRequest());
 
         expect(res.status).toBe(402);
-        expect(res.body.code).toBe('PAYMENT_ALREADY_USED');
-        expect(stripe.refunds.create).not.toHaveBeenCalled();
+        expect(res.body.code).toBe('PAYMENT_EXPIRED');
+      });
+
+      it('refuses a payment that was already refunded', async () => {
+        stripe.paymentIntents.retrieve.mockResolvedValue({
+          id: 'pi_orphan_1',
+          status: 'succeeded',
+          amount_received: 100000,
+          latest_charge: { refunded: true, amount_refunded: 100000 },
+          metadata: { userId: testUser._id.toString() },
+        });
+
+        const res = await request(app)
+          .post('/api/reservations')
+          .set('Authorization', `Bearer ${authToken}`)
+          .send(paidRequest());
+
+        expect(res.body.code).toBe('PAYMENT_EXPIRED');
       });
 
       it('refuses a payment smaller than the price, and refunds it', async () => {
@@ -664,7 +755,6 @@ describe('Reservation Routes', () => {
 
 describe('PATCH /api/reservations/:id/cancel-by-worker', () => {
   const Notification = require('../models/Notification');
-  const stripe = require('stripe')();
   let app;
   let client;
   let vehicle;
@@ -760,7 +850,6 @@ describe('PATCH /api/reservations/:id/cancel-by-worker', () => {
 });
 
 describe('client cancellation (PATCH cancel-by-client and legacy DELETE)', () => {
-  const stripe = require('stripe')();
   let app;
   let client;
   let token;
@@ -868,6 +957,10 @@ describe('POST /api/reservations departure rules', () => {
   beforeEach(async () => {
     client = await createTestUser({ email: `dr${Date.now()}@example.com` });
     token = generateAuthToken(client);
+    stripe.paymentIntents.retrieve.mockResolvedValue({
+        id: 'pi_new', status: 'succeeded', amount_received: 3000,
+        metadata: { userId: client._id.toString() },
+      });
     vehicle = await createTestVehicle(client._id);
   });
 
@@ -880,6 +973,7 @@ describe('POST /api/reservations departure rules', () => {
       departureTime: new Date(Date.now() + departureInMinutes * 60 * 1000).toISOString(),
       totalPrice: 30,
       paymentMethod: 'card',
+      paymentIntentId: 'pi_new',
       latitude: 45.5017,
       longitude: -73.5673,
       ...extra,

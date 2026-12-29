@@ -10,6 +10,7 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { protect, authorize } = require('../middleware/auth');
 const User = require('../models/User');
 const Reservation = require('../models/Reservation');
+const { releaseWorkerJob } = require('../services/jobReleaseService');
 const Notification = require('../models/Notification');
 const SupportRequest = require('../models/SupportRequest');
 const Transaction = require('../models/Transaction');
@@ -17,7 +18,7 @@ const { runFullCleanup, getDatabaseStats, RETENTION_CONFIG } = require('../servi
 const identityVerificationService = require('../services/identityVerificationService');
 const { getUserStats } = require('../services/userStatsService');
 const { documentUrl } = require('../config/cloudinary');
-const { payoutReservation, payoutTip, recoverWorkerShare } = require('../services/payoutService');
+const { payoutReservation, payoutTip, recoverWorkerShare, pendingPayoutsFilter, DUE_PAYOUT_STATUSES } = require('../services/payoutService');
 const { workerShareOf, platformFeeOf } = require('../services/pricingService');
 
 const adminOnly = authorize('admin');
@@ -74,6 +75,52 @@ router.get('/stats/users', protect, adminOnly, async (req, res) => {
  * Retourne les statistiques globales : utilisateurs, réservations, revenus et support.
  * Inclut les totaux, les données du mois en cours et les tendances.
  */
+// --- Revenus : ce qui est reellement garde ---
+
+/**
+ * Reservations qui rapportent : travaux termines payes (en entier ou en
+ * partie), et annulations dont les frais ont ete retenus. Datees a la fin du
+ * travail ou a l'annulation.
+ */
+const revenueMatch = (since = null, until = null) => {
+    const range = (field) => (since || until
+        ? { [field]: { ...(since && { $gte: since }), ...(until && { $lte: until }) } }
+        : {});
+    return {
+        $or: [
+            { status: 'completed', paymentStatus: { $in: ['paid', 'partially_refunded'] }, ...range('completedAt') },
+            { status: 'cancelled', 'cancellationFee.charged': true, ...range('cancelledAt') },
+        ],
+    };
+};
+
+/** Montant garde : prix moins les remboursements, ou frais d'annulation. */
+const keptExpr = {
+    $cond: [
+        { $eq: ['$status', 'completed'] },
+        { $subtract: ['$totalPrice', { $ifNull: ['$refundAmount', 0] }] },
+        { $ifNull: ['$cancellationFee.amount', 0] },
+    ],
+};
+
+/** Part du deneigeur, moins ce qui lui a ete repris apres un litige. */
+const workerKeptExpr = {
+    $max: [0, {
+        $subtract: [
+            { $ifNull: ['$payout.workerAmount', 0] },
+            {
+                $cond: [
+                    { $in: ['$payout.status', ['paid', 'completed', 'reversed']] },
+                    { $ifNull: ['$payout.reversedAmount', 0] },
+                    0, // pas encore verse : workerAmount est deja reduit
+                ],
+            },
+        ],
+    }],
+};
+
+const earnedAtExpr = { $ifNull: ['$completedAt', '$cancelledAt'] };
+
 router.get('/dashboard', protect, adminOnly, async (req, res) => {
     try {
         const today = new Date();
@@ -139,13 +186,13 @@ router.get('/dashboard', protect, adminOnly, async (req, res) => {
 
         // Revenus
         const revenueStats = await Reservation.aggregate([
-            { $match: { status: 'completed', paymentStatus: 'paid' } },
+            { $match: revenueMatch() },
             {
                 $group: {
                     _id: null,
-                    totalRevenue: { $sum: '$totalPrice' },
+                    totalRevenue: { $sum: keptExpr },
                     totalPlatformFees: { $sum: '$payout.platformFee' },
-                    totalWorkerPayouts: { $sum: '$payout.workerAmount' },
+                    totalWorkerPayouts: { $sum: workerKeptExpr },
                     totalTips: { $sum: '$tipAmount' },
                     totalStripeFees: { $sum: { $ifNull: ['$payout.stripeFee', 0] } },
                     reservationCount: { $sum: 1 },
@@ -154,17 +201,11 @@ router.get('/dashboard', protect, adminOnly, async (req, res) => {
         ]);
 
         const monthlyRevenueStats = await Reservation.aggregate([
-            {
-                $match: {
-                    status: 'completed',
-                    paymentStatus: 'paid',
-                    createdAt: { $gte: thisMonth },
-                },
-            },
+            { $match: revenueMatch(thisMonth) },
             {
                 $group: {
                     _id: null,
-                    revenue: { $sum: '$totalPrice' },
+                    revenue: { $sum: keptExpr },
                     platformFees: { $sum: '$payout.platformFee' },
                     stripeFees: { $sum: { $ifNull: ['$payout.stripeFee', 0] } },
                     tips: { $sum: '$tipAmount' },
@@ -391,6 +432,14 @@ router.patch('/users/:id', protect, adminOnly, async (req, res) => {
     try {
         const { isActive, role, ...updateData } = req.body;
 
+        // Un admin ne se retire pas son propre acces
+        if (req.params.id === String(req.user.id) && (isActive === false || (role && role !== req.user.role))) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vous ne pouvez pas changer votre propre rôle ni désactiver votre compte.',
+            });
+        }
+
         const user = await User.findById(req.params.id);
         if (!user) {
             return res.status(404).json({
@@ -435,6 +484,14 @@ router.post('/users/:id/suspend', protect, adminOnly, async (req, res) => {
     try {
         const { reason, days = 7 } = req.body;
 
+        if (req.params.id === String(req.user.id)) {
+            return res.status(400).json({ success: false, message: 'Vous ne pouvez pas vous suspendre vous-même.' });
+        }
+        const duration = parseInt(days, 10);
+        if (!Number.isInteger(duration) || duration < 1 || duration > 365) {
+            return res.status(400).json({ success: false, message: 'La durée doit être entre 1 et 365 jours.' });
+        }
+
         const user = await User.findById(req.params.id);
         if (!user) {
             return res.status(404).json({
@@ -444,7 +501,7 @@ router.post('/users/:id/suspend', protect, adminOnly, async (req, res) => {
         }
 
         const suspendedUntil = new Date();
-        suspendedUntil.setDate(suspendedUntil.getDate() + parseInt(days));
+        suspendedUntil.setDate(suspendedUntil.getDate() + duration);
 
         // Set suspension at root level (for all users)
         user.isSuspended = true;
@@ -462,7 +519,7 @@ router.post('/users/:id/suspend', protect, adminOnly, async (req, res) => {
         await user.save();
 
         // Notifier l'utilisateur
-        await Notification.create({
+        await Notification.createNotification({
             userId: user._id,
             type: 'systemNotification',
             title: 'Compte suspendu',
@@ -470,9 +527,32 @@ router.post('/users/:id/suspend', protect, adminOnly, async (req, res) => {
             priority: 'urgent',
         });
 
+        // Ses travaux ne doivent pas rester bloques : il n'a plus acces a l'app
+        const jobs = { released: 0, started: 0, activeReservations: 0 };
+        if (user.role === 'snowWorker') {
+            const accepted = await Reservation.find({ workerId: user._id, status: { $in: ['assigned', 'enRoute'] } });
+            for (const job of accepted) {
+                // Pas de points de fiabilite : c'est l'admin qui le retire
+                const released = await releaseWorkerJob(job, user._id, 'Déneigeur suspendu par un administrateur')
+                    .catch((err) => { console.error('⚠️ Travail non libéré:', job._id, err.message); return null; });
+                if (released) jobs.released += 1;
+            }
+            jobs.started = await Reservation.countDocuments({ workerId: user._id, status: 'inProgress' });
+        } else {
+            jobs.activeReservations = await Reservation.countDocuments({
+                userId: user._id, status: { $in: ['pending', 'assigned', 'enRoute', 'inProgress'] },
+            });
+        }
+
+        const details = [];
+        if (jobs.released) details.push(`${jobs.released} travail(aux) accepté(s) libéré(s) pour d’autres déneigeurs ou remboursé(s)`);
+        if (jobs.started) details.push(`${jobs.started} travail(aux) déjà commencé(s) à suivre`);
+        if (jobs.activeReservations) details.push(`${jobs.activeReservations} réservation(s) payée(s) qui continuent`);
+
         res.json({
             success: true,
-            message: `Utilisateur suspendu jusqu'au ${suspendedUntil.toLocaleDateString('fr-CA')}`,
+            message: `Utilisateur suspendu jusqu'au ${suspendedUntil.toLocaleDateString('fr-CA')}${details.length ? `. ${details.join(', ')}.` : ''}`,
+            jobs,
             user,
         });
     } catch (error) {
@@ -513,7 +593,7 @@ router.post('/users/:id/unsuspend', protect, adminOnly, async (req, res) => {
         await user.save();
 
         // Notifier l'utilisateur
-        await Notification.create({
+        await Notification.createNotification({
             userId: user._id,
             type: 'systemNotification',
             title: 'Suspension levée',
@@ -708,9 +788,13 @@ router.post('/reservations/:id/refund', protect, adminOnly, async (req, res) => 
             });
         }
 
-        // Calculer le montant maximum remboursable
+        // Calculer le montant maximum remboursable. Apres une annulation, les
+        // frais retenus ont deja paye la compensation du deneigeur : ils ne
+        // se remboursent pas (seul le reste du prix est du au client)
         const alreadyRefunded = reservation.refundAmount || 0;
-        const maxRefundable = reservation.totalPrice - alreadyRefunded;
+        const retainedFee = reservation.status === 'cancelled' && reservation.cancellationFee?.charged
+            ? (reservation.cancellationFee.amount || 0) : 0;
+        const maxRefundable = Math.round((reservation.totalPrice - retainedFee - alreadyRefunded) * 100) / 100;
 
         // Validation du montant de remboursement avec vérification NaN
         const parsedAmount = amount ? parseFloat(amount) : maxRefundable;
@@ -745,25 +829,61 @@ router.post('/reservations/:id/refund', protect, adminOnly, async (req, res) => 
             });
         }
 
-        const refund = await stripe.refunds.create({
-            payment_intent: reservation.paymentIntentId,
-            amount: Math.round(refundAmount * 100),
-            reason: 'requested_by_customer',
-            metadata: {
-                adminId: req.user.id,
-                adminReason: reason || 'Admin refund',
+        // Un seul remboursement a la fois (double clic, deux admins) : verrou
+        // pose seulement si rien n'a ete rembourse entre-temps
+        const lockedAt = new Date();
+        const locked = await Reservation.findOneAndUpdate(
+            {
+                _id: reservation._id,
+                refundAmount: alreadyRefunded === 0 ? { $in: [0, null] } : alreadyRefunded,
+                $or: [
+                    { adminRefundLockedAt: null },
+                    { adminRefundLockedAt: { $lt: new Date(lockedAt.getTime() - 2 * 60 * 1000) } },
+                ],
             },
-        });
+            { $set: { adminRefundLockedAt: lockedAt } },
+        );
+        if (!locked) {
+            return res.status(409).json({
+                success: false,
+                code: 'REFUND_IN_PROGRESS',
+                message: 'Un remboursement vient d’être fait ou est en cours pour cette réservation. Rafraîchissez la page.',
+            });
+        }
 
-        reservation.refundAmount = (reservation.refundAmount || 0) + refundAmount;
+        let refund;
+        try {
+            refund = await stripe.refunds.create({
+                payment_intent: reservation.paymentIntentId,
+                amount: Math.round(refundAmount * 100),
+                reason: 'requested_by_customer',
+                metadata: {
+                    adminId: req.user.id,
+                    adminReason: reason || 'Admin refund',
+                },
+            }, { idempotencyKey: `admin_refund_${reservation._id}_${lockedAt.getTime()}` });
+        } catch (stripeError) {
+            await Reservation.updateOne({ _id: reservation._id }, { $set: { adminRefundLockedAt: null } });
+            throw stripeError;
+        }
+
+        // Statut sur le total rembourse, pas sur ce seul remboursement
+        const totalRefunded = Math.round((alreadyRefunded + refundAmount) * 100) / 100;
+        reservation.refundAmount = totalRefunded;
         reservation.refundedAt = new Date();
-        reservation.paymentStatus = refundAmount >= reservation.totalPrice ? 'refunded' : 'partially_refunded';
+        reservation.paymentStatus = totalRefunded >= reservation.totalPrice - 0.005 ? 'refunded' : 'partially_refunded';
+        // Le document a ete lu avant le verrou (deja null en memoire) :
+        // forcer l'ecriture pour liberer le verrou
+        reservation.adminRefundLockedAt = null;
+        reservation.markModified('adminRefundLockedAt');
         await reservation.save();
 
         // Le deneigeur perd sa part (75 %) du montant rembourse, comme apres
-        // un litige perdu : virement annule ou versement en attente reduit
+        // un litige perdu : virement annule ou versement en attente reduit.
+        // Pas apres une annulation : il n'a touche que la compensation payee
+        // par les frais, qui ne sont pas rembourses.
         let workerShareRecovered = 0;
-        if (reservation.workerId) {
+        if (reservation.workerId && reservation.status !== 'cancelled') {
             const recovery = await recoverWorkerShare(
                 reservation, refundAmount, `Remboursement admin : ${reason || 'sans motif'}`);
             workerShareRecovered = recovery.recovered;
@@ -880,24 +1000,35 @@ router.post('/notifications/broadcast', protect, adminOnly, async (req, res) => 
                 message: 'Titre et message requis',
             });
         }
+        if (targetRole && !['client', 'snowWorker'].includes(targetRole)) {
+            return res.status(400).json({ success: false, message: 'Destinataires invalides' });
+        }
 
-        const query = targetRole ? { role: targetRole } : {};
-        const users = await User.find(query).select('_id');
+        // Clients et deneigeurs non suspendus (pas les admins)
+        const users = await User.find({
+            role: targetRole || { $in: ['client', 'snowWorker'] },
+            isSuspended: { $ne: true },
+        }).select('_id');
 
-        const notifications = users.map(user => ({
-            userId: user._id,
-            type: 'systemNotification',
-            title,
-            message,
-            priority,
-        }));
-
-        await Notification.insertMany(notifications);
+        // Vraie notification : enregistree ET envoyee en push (selon le
+        // reglage de chacun), par petits groupes
+        let sent = 0;
+        for (let i = 0; i < users.length; i += 20) {
+            const batch = users.slice(i, i + 20);
+            const results = await Promise.allSettled(batch.map((user) => Notification.createNotification({
+                userId: user._id,
+                type: 'systemNotification',
+                title,
+                message,
+                priority,
+            })));
+            sent += results.filter((r) => r.status === 'fulfilled').length;
+        }
 
         res.json({
             success: true,
-            message: `Notification envoyée à ${users.length} utilisateurs`,
-            count: users.length,
+            message: `Annonce envoyée à ${sent} utilisateur(s)`,
+            count: sent,
         });
     } catch (error) {
         console.error('Erreur broadcast notification:', error);
@@ -1075,34 +1206,28 @@ router.get('/reports/revenue', protect, adminOnly, async (req, res) => {
     try {
         const { period = 'month', startDate, endDate } = req.query;
 
+        // Rangee a la date du gain (fin du travail ou annulation), heure du Quebec
         let groupBy;
         switch (period) {
             case 'day':
-                groupBy = { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } };
+                groupBy = { $dateToString: { format: '%Y-%m-%d', date: earnedAtExpr, timezone: 'America/Toronto' } };
                 break;
             case 'week':
-                groupBy = { $week: '$createdAt' };
+                groupBy = { $week: { date: earnedAtExpr, timezone: 'America/Toronto' } };
                 break;
             case 'month':
             default:
-                groupBy = { $dateToString: { format: '%Y-%m', date: '$createdAt' } };
-        }
-
-        const match = { status: 'completed', paymentStatus: 'paid' };
-        if (startDate) match.createdAt = { $gte: new Date(startDate) };
-        if (endDate) {
-            match.createdAt = match.createdAt || {};
-            match.createdAt.$lte = new Date(endDate);
+                groupBy = { $dateToString: { format: '%Y-%m', date: earnedAtExpr, timezone: 'America/Toronto' } };
         }
 
         const report = await Reservation.aggregate([
-            { $match: match },
+            { $match: revenueMatch(startDate ? new Date(startDate) : null, endDate ? new Date(endDate) : null) },
             {
                 $group: {
                     _id: groupBy,
-                    totalRevenue: { $sum: '$totalPrice' },
+                    totalRevenue: { $sum: keptExpr },
                     platformFees: { $sum: '$payout.platformFee' },
-                    workerPayouts: { $sum: '$payout.workerAmount' },
+                    workerPayouts: { $sum: workerKeptExpr },
                     tips: { $sum: '$tipAmount' },
                     count: { $sum: 1 },
                 },
@@ -1337,7 +1462,7 @@ router.post('/workers/:id/reset-warnings', protect, adminOnly, async (req, res) 
         await worker.save();
 
         // Notifier le worker
-        await Notification.create({
+        await Notification.createNotification({
             userId: worker._id,
             type: 'systemNotification',
             title: 'Avertissements reinitialises',
@@ -1958,16 +2083,10 @@ router.post('/finance/process-pending-payouts', protect, adminOnly, async (req, 
     try {
         const { dryRun = true } = req.body;
 
-        // Parts et pourboires restant a verser (meme service et memes cles
-        // anti-doublon que la fin de deneigement : jamais deux versements)
-        const pendingPayouts = await Reservation.find({
-            status: 'completed',
-            paymentStatus: 'paid',
-            $or: [
-                { 'payout.status': { $in: ['pending', 'pending_payment', 'pending_account', 'failed'] } },
-                { 'tipPayout.status': { $in: ['pending', 'failed'] } },
-            ],
-        }).populate('workerId', 'firstName lastName workerProfile.stripeConnectId');
+        // Parts, pourboires et compensations d'annulation restant a verser
+        // (meme service et memes cles anti-doublon : jamais deux versements)
+        const pendingPayouts = await Reservation.find(pendingPayoutsFilter())
+            .populate('workerId', 'firstName lastName workerProfile.stripeConnectId');
 
         const summary = {
             found: pendingPayouts.length,
@@ -1980,12 +2099,16 @@ router.post('/finance/process-pending-payouts', protect, adminOnly, async (req, 
 
         for (const reservation of pendingPayouts) {
             const worker = reservation.workerId;
-            const jobDue = ['pending', 'pending_payment', 'pending_account', 'failed'].includes(reservation.payout?.status);
+            const jobDue = DUE_PAYOUT_STATUSES.includes(reservation.payout?.status);
             const tipDue = reservation.tipAmount > 0 && ['pending', 'failed'].includes(reservation.tipPayout?.status);
+            // Annulation par le client : seule la compensation est due
+            const jobAmount = reservation.status === 'cancelled'
+                ? (reservation.payout?.workerAmount || 0)
+                : workerShareOf(reservation);
             const detail = {
                 reservationId: reservation._id,
                 workerName: worker ? `${worker.firstName} ${worker.lastName}` : 'N/A',
-                amount: Math.round(((jobDue ? workerShareOf(reservation) : 0) + (tipDue ? reservation.tipAmount : 0)) * 100) / 100,
+                amount: Math.round(((jobDue ? jobAmount : 0) + (tipDue ? reservation.tipAmount : 0)) * 100) / 100,
                 currentStatus: reservation.payout?.status,
                 hasStripeConnect: !!worker?.workerProfile?.stripeConnectId,
             };

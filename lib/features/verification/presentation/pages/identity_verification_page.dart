@@ -8,6 +8,8 @@ import '../bloc/verification_bloc.dart';
 import '../bloc/verification_event.dart';
 import '../bloc/verification_state.dart';
 import 'document_capture_page.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class IdentityVerificationPage extends StatefulWidget {
   const IdentityVerificationPage({super.key});
@@ -28,11 +30,10 @@ class _IdentityVerificationPageState extends State<IdentityVerificationPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(AppLocalizations.of(context)!.verify_title),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
+      appBar: GradientAppBar(
+        title: AppLocalizations.of(context)!.verify_title,
+        image: PromoImages.shield,
+        colors: PromoGradients.ember,
       ),
       body: BlocConsumer<VerificationBloc, VerificationState>(
         listener: (context, state) {

@@ -27,6 +27,12 @@ void main() {
           {'type': 'dispute', 'disputeId': 'd42'});
       expect(n.metadata?['disputeId'], 'd42');
     });
+
+    test('keeps the support request to open', () {
+      final n = NotificationNavigationService.notificationFromPush(
+          {'type': 'systemNotification', 'supportRequestId': 's7'});
+      expect(n.metadata?['supportRequestId'], 's7');
+    });
   });
 
   group('openFromPush', () {

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/gradient_app_bar.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
@@ -14,10 +15,9 @@ class ProfilePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(AppTheme.systemOverlayStyle);
-
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: _buildHeader(context),
       body: SafeArea(
         child: BlocBuilder<AuthBloc, AuthState>(
           buildWhen: (previous, current) {
@@ -30,13 +30,8 @@ class ProfilePage extends StatelessWidget {
 
             return CustomScrollView(
               slivers: [
-                // Header
-                SliverToBoxAdapter(
-                  child: _buildHeader(context, user),
-                ),
-                // Content
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
                   sliver: SliverList(
                     delegate: SliverChildListDelegate([
                       _buildProfileCard(context, user),
@@ -56,31 +51,19 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader(BuildContext context, dynamic user) {
+  PreferredSizeWidget _buildHeader(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 12, 12),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 4),
-          Text(l10n.profile_title, style: AppTheme.headlineMedium),
-          const Spacer(),
-          IconButton.filledTonal(
-            onPressed: () =>
-                Navigator.pushNamed(context, AppRoutes.editProfile),
-            style: IconButton.styleFrom(
-              backgroundColor: AppTheme.surface,
-              foregroundColor: AppTheme.textPrimary,
-              side: BorderSide(color: AppTheme.border),
-            ),
-            icon: const Icon(Icons.edit_outlined, size: 20),
-          ),
-        ],
-      ),
+    return GradientAppBar(
+      title: l10n.profile_title,
+      image: PromoImages.snowboarder,
+      colors: PromoGradients.teal,
+      actions: [
+        IconButton(
+          onPressed: () => Navigator.pushNamed(context, AppRoutes.editProfile),
+          tooltip: l10n.profile_editTitle,
+          icon: const Icon(Icons.edit_outlined),
+        ),
+      ],
     );
   }
 

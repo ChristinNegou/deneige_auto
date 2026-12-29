@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_state.dart';
@@ -23,22 +27,50 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       OnboardingContent(
         title: l10n.onboarding_title1,
         description: l10n.onboarding_desc1,
-        icon: Icons.ac_unit_rounded,
+        image: PromoImages.automobile,
+        accents: const [
+          SceneAccent(PromoImages.snowman,
+              alignment: Alignment(-0.95, -0.85), size: 84, angle: -0.12),
+          SceneAccent(PromoImages.snowflake,
+              alignment: Alignment(0.9, -0.95), size: 60, angle: 0.2),
+        ],
+        colors: PromoGradients.night,
       ),
       OnboardingContent(
         title: l10n.onboarding_title2,
         description: l10n.onboarding_desc2,
-        icon: Icons.event_available_rounded,
+        image: PromoImages.calendar,
+        accents: const [
+          SceneAccent(PromoImages.alarmClock,
+              alignment: Alignment(-0.95, 0.85), size: 84, angle: -0.15),
+          SceneAccent(PromoImages.checkMark,
+              alignment: Alignment(0.92, -0.9), size: 64, angle: 0.15),
+        ],
+        colors: PromoGradients.teal,
       ),
       OnboardingContent(
         title: l10n.onboarding_title3,
         description: l10n.onboarding_desc3,
-        icon: Icons.place_rounded,
+        image: PromoImages.worldMap,
+        accents: const [
+          SceneAccent(PromoImages.pushpin,
+              alignment: Alignment(0.2, -0.75), size: 80, angle: 0.1),
+          SceneAccent(PromoImages.bell,
+              alignment: Alignment(-0.95, 0.85), size: 70, angle: -0.2),
+        ],
+        colors: PromoGradients.violet,
       ),
       OnboardingContent(
         title: l10n.onboarding_title4,
         description: l10n.onboarding_desc4,
-        icon: Icons.credit_card_rounded,
+        image: PromoImages.creditCard,
+        accents: const [
+          SceneAccent(PromoImages.locked,
+              alignment: Alignment(0.9, -0.9), size: 74, angle: 0.15),
+          SceneAccent(PromoImages.shield,
+              alignment: Alignment(-0.92, 0.85), size: 74, angle: -0.12),
+        ],
+        colors: PromoGradients.ember,
       ),
     ];
   }
@@ -127,181 +159,185 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildLoadingScreen() {
-    return Scaffold(
-      backgroundColor: AppTheme.background,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Logo ou icône de l'app
-            Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                borderRadius: BorderRadius.circular(28),
-                boxShadow: AppTheme.shadowLG,
-              ),
-              child: Icon(
-                Icons.ac_unit_rounded,
-                color: AppTheme.onPrimary,
-                size: 48,
-              ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: PromoGradients.linear(PromoGradients.night),
+          ),
+          child: const Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 180,
+                  height: 180,
+                  child: IllustrationScene(
+                    main: PromoImages.snowflake,
+                    mainSize: 110,
+                  ),
+                ),
+                SizedBox(height: 24),
+                SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(
+                    color: PromoGradients.onGradient,
+                    strokeWidth: 3,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 32),
-            CircularProgressIndicator(
-              color: AppTheme.primary,
-              strokeWidth: 3,
-            ),
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  /// Degrade affiche : melange des deux pages voisines pendant le glissement.
+  List<Color> _currentColors(List<OnboardingContent> pages) {
+    double page = _currentPage.toDouble();
+    if (_pageController.hasClients && _pageController.position.haveDimensions) {
+      page = _pageController.page ?? page;
+    }
+    page = page.clamp(0, pages.length - 1).toDouble();
+    final from = page.floor();
+    final to = math.min(from + 1, pages.length - 1);
+    return PromoGradients.lerp(
+        pages[from].colors, pages[to].colors, page - from);
   }
 
   Widget _buildOnboardingContent(
       AppLocalizations l10n, List<OnboardingContent> pages) {
     final isLast = _currentPage == pages.length - 1;
-    final buttonLabel = Text(isLast ? l10n.onboarding_start : l10n.common_next);
+    const onColor = PromoGradients.onGradient;
 
-    return Scaffold(
-      backgroundColor: AppTheme.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Progression et bouton Passer
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 8, 0),
-              child: Row(
-                children: [
-                  ...List.generate(
-                    pages.length,
-                    (index) => _buildPageIndicator(index, pages),
-                  ),
-                  const Spacer(),
-                  AnimatedOpacity(
-                    duration: const Duration(milliseconds: 200),
-                    opacity: isLast ? 0 : 1,
-                    child: TextButton(
-                      onPressed: isLast ? null : _skipOnboarding,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppTheme.textSecondary,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: AnimatedBuilder(
+          animation: _pageController,
+          builder: (context, child) {
+            final colors = _currentColors(pages);
+            return DecoratedBox(
+              decoration:
+                  BoxDecoration(gradient: PromoGradients.linear(colors)),
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    // Progression et bouton Passer
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 8, 0),
+                      child: Row(
+                        children: [
+                          ...List.generate(
+                            pages.length,
+                            (index) => _buildPageIndicator(index, pages),
+                          ),
+                          const Spacer(),
+                          AnimatedOpacity(
+                            duration: const Duration(milliseconds: 200),
+                            opacity: isLast ? 0 : 1,
+                            child: TextButton(
+                              onPressed: isLast ? null : _skipOnboarding,
+                              style: TextButton.styleFrom(
+                                foregroundColor:
+                                    onColor.withValues(alpha: 0.85),
+                              ),
+                              child: Text(l10n.common_skip),
+                            ),
+                          ),
+                        ],
                       ),
-                      child: Text(l10n.common_skip),
                     ),
-                  ),
-                ],
-              ),
-            ),
-
-            Expanded(
-              child: PageView.builder(
-                controller: _pageController,
-                onPageChanged: _onPageChanged,
-                itemCount: pages.length,
-                itemBuilder: (context, index) => _buildPage(pages[index]),
-              ),
-            ),
-
-            // Suivant, puis Commencer (action cle, en orange)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: isLast
-                    ? FilledButton(
-                        key: const ValueKey('start'),
-                        onPressed: () => _nextPage(pages),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 56),
+                    Expanded(child: child!),
+                    // Suivant, puis Commencer : bouton blanc, texte de la
+                    // couleur de la page
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 56,
+                        child: FilledButton(
+                          onPressed: () => _nextPage(pages),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: onColor,
+                            foregroundColor: colors.first,
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.radiusFull),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(isLast
+                                  ? l10n.onboarding_start
+                                  : l10n.common_next),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.arrow_forward_rounded, size: 20),
+                            ],
+                          ),
                         ),
-                        child: buttonLabel,
-                      )
-                    : ElevatedButton(
-                        key: const ValueKey('next'),
-                        onPressed: () => _nextPage(pages),
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 56),
-                        ),
-                        child: buttonLabel,
                       ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            );
+          },
+          child: PageView.builder(
+            controller: _pageController,
+            onPageChanged: _onPageChanged,
+            itemCount: pages.length,
+            itemBuilder: (context, index) => _buildPage(pages[index]),
+          ),
         ),
       ),
     );
   }
 
-  /// Une etape : grand panneau bleu nuit avec l'icone, puis titre et texte.
+  /// Une etape : la scene d'illustrations 3D, puis titre et texte en blanc.
   Widget _buildPage(OnboardingContent content) {
+    const onColor = PromoGradients.onGradient;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+      padding: const EdgeInsets.fromLTRB(28, 8, 28, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                borderRadius: BorderRadius.circular(32),
-              ),
-              child: Stack(
-                children: [
-                  // Flocons discrets en filigrane
-                  Positioned(
-                    top: 24,
-                    right: 28,
-                    child: Icon(
-                      Icons.ac_unit_rounded,
-                      size: 28,
-                      color: AppTheme.onPrimary.withValues(alpha: 0.08),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 36,
-                    left: 32,
-                    child: Icon(
-                      Icons.ac_unit_rounded,
-                      size: 20,
-                      color: AppTheme.onPrimary.withValues(alpha: 0.06),
-                    ),
-                  ),
-                  Center(
-                    child: Container(
-                      width: 128,
-                      height: 128,
-                      decoration: BoxDecoration(
-                        color: AppTheme.onPrimary.withValues(alpha: 0.08),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        content.icon,
-                        size: 60,
-                        color: AppTheme.onPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: IllustrationScene(
+                  main: content.image,
+                  mainSize: 190,
+                  accents: content.accents,
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
           Text(
             content.title,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 30,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.8,
               height: 1.15,
-              color: AppTheme.textPrimary,
+              color: onColor,
             ),
           ),
           const SizedBox(height: 12),
           Text(
             content.description,
-            style: AppTheme.bodyLarge.copyWith(color: AppTheme.textSecondary),
+            style: AppTheme.bodyLarge
+                .copyWith(color: onColor.withValues(alpha: 0.82)),
           ),
           const SizedBox(height: 16),
         ],
@@ -318,7 +354,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       height: 6,
       width: isActive ? 24 : 6,
       decoration: BoxDecoration(
-        color: isActive ? AppTheme.primary : AppTheme.border,
+        color: PromoGradients.onGradient.withValues(alpha: isActive ? 1 : 0.35),
         borderRadius: BorderRadius.circular(AppTheme.radiusFull),
       ),
     );
@@ -329,11 +365,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 class OnboardingContent {
   final String title;
   final String description;
-  final IconData icon;
+  final String image;
+  final List<SceneAccent> accents;
+  final List<Color> colors;
 
   OnboardingContent({
     required this.title,
     required this.description,
-    required this.icon,
+    required this.image,
+    this.accents = const [],
+    required this.colors,
   });
 }

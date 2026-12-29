@@ -10,6 +10,8 @@ import '../../../reservation/domain/usecases/add_vehicle_usecase.dart'
     show AddVehicleParams;
 import '../bloc/vehicule_bloc.dart';
 import '../widgets/vehicle_visuals.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class AddVehiclePage extends StatelessWidget {
   const AddVehiclePage({super.key});
@@ -95,6 +97,7 @@ class _AddVehicleViewState extends State<AddVehicleView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: _buildHeader(),
       body: SafeArea(
         child: BlocConsumer<VehicleBloc, VehicleState>(
           listener: (context, state) {
@@ -131,7 +134,6 @@ class _AddVehicleViewState extends State<AddVehicleView> {
           builder: (context, state) {
             return Column(
               children: [
-                _buildHeader(),
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
@@ -164,22 +166,11 @@ class _AddVehicleViewState extends State<AddVehicleView> {
     );
   }
 
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            AppLocalizations.of(context)!.addVehicle_title,
-            style: AppTheme.headlineMedium,
-          ),
-        ],
-      ),
+  PreferredSizeWidget _buildHeader() {
+    return GradientAppBar(
+      title: AppLocalizations.of(context)!.addVehicle_title,
+      image: PromoImages.automobile,
+      colors: PromoGradients.night,
     );
   }
 

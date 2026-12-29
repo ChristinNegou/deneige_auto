@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/user.dart';
 
@@ -12,59 +12,80 @@ class AccountTypeSelectionScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
+    const onColor = PromoGradients.onGradient;
+
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 16),
-              // Marque
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                    ),
-                    child: Icon(
-                      Icons.ac_unit_rounded,
-                      color: AppTheme.onPrimary,
-                      size: 22,
-                    ),
+              // Panneau d'accueil : degrade et illustrations 3D
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: PromoGradients.linear(PromoGradients.night),
+                    borderRadius: BorderRadius.circular(32),
                   ),
-                  const SizedBox(width: 10),
-                  Text(l10n.appTitle, style: AppTheme.headlineSmall),
-                ],
-              ),
-              const Spacer(),
-              Text(
-                l10n.accountType_welcome,
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.8,
-                  height: 1.15,
-                  color: AppTheme.textPrimary,
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const SceneImage(PromoImages.snowflake, size: 26),
+                          const SizedBox(width: 8),
+                          Text(
+                            l10n.appTitle,
+                            style:
+                                AppTheme.headlineSmall.copyWith(color: onColor),
+                          ),
+                        ],
+                      ),
+                      const Expanded(
+                        child: Center(
+                          child: AspectRatio(
+                            aspectRatio: 1.2,
+                            child: IllustrationScene(
+                              main: PromoImages.snowman,
+                              mainSize: 150,
+                              accents: [
+                                SceneAccent(PromoImages.automobile,
+                                    alignment: Alignment(0.95, 0.9),
+                                    size: 76,
+                                    angle: -0.08),
+                                SceneAccent(PromoImages.snowflake,
+                                    alignment: Alignment(-0.9, -0.8),
+                                    size: 46,
+                                    angle: 0.2),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        l10n.accountType_welcome,
+                        style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.6,
+                          height: 1.15,
+                          color: onColor,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 16),
 
               // Carte Client
               _AccountTypeCard(
                 title: l10n.accountType_client,
                 subtitle: l10n.accountType_clientSubtitle,
-                iconWidget: SvgPicture.asset(
-                  'assets/icons/person.svg',
-                  width: 40,
-                  height: 40,
-                  colorFilter:
-                      ColorFilter.mode(AppTheme.primary, BlendMode.srcIn),
-                ),
+                image: PromoImages.house,
                 isClient: true,
                 onTap: () {
                   Navigator.of(context).pushNamed(
@@ -80,13 +101,7 @@ class AccountTypeSelectionScreen extends StatelessWidget {
               _AccountTypeCard(
                 title: l10n.accountType_snowWorker,
                 subtitle: l10n.accountType_snowWorkerSubtitle,
-                iconWidget: SvgPicture.asset(
-                  'assets/icons/snowplow.svg',
-                  width: 40,
-                  height: 40,
-                  colorFilter:
-                      ColorFilter.mode(AppTheme.accentDark, BlendMode.srcIn),
-                ),
+                image: PromoImages.constructionWorker,
                 isClient: false,
                 onTap: () {
                   Navigator.of(context).pushNamed(
@@ -96,11 +111,12 @@ class AccountTypeSelectionScreen extends StatelessWidget {
                 },
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 12),
 
               // Lien vers connexion
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     l10n.register_hasAccount,
@@ -114,7 +130,6 @@ class AccountTypeSelectionScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
             ],
           ),
         ),
@@ -126,14 +141,14 @@ class AccountTypeSelectionScreen extends StatelessWidget {
 class _AccountTypeCard extends StatelessWidget {
   final String title;
   final String subtitle;
-  final Widget iconWidget;
+  final String image;
   final bool isClient;
   final VoidCallback onTap;
 
   const _AccountTypeCard({
     required this.title,
     required this.subtitle,
-    required this.iconWidget,
+    required this.image,
     required this.isClient,
     required this.onTap,
   });
@@ -150,12 +165,12 @@ class _AccountTypeCard extends StatelessWidget {
           Container(
             width: 64,
             height: 64,
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: tint,
               borderRadius: BorderRadius.circular(AppTheme.radiusLG),
             ),
-            child: iconWidget,
+            child: SceneImage(image, size: 48),
           ),
           const SizedBox(width: 16),
           Expanded(

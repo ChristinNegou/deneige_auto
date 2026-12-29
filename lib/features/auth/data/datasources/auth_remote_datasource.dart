@@ -242,10 +242,14 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         );
       }
     } on DioException catch (e) {
-      if (e.response?.statusCode == 400) {
+      // Reponse du serveur (courriel invalide, trop de demandes, envoi
+      // echoue) : on montre son message plutot qu'une "erreur reseau"
+      final response = e.response;
+      if (response != null) {
         throw ServerException(
-          message: e.response?.data['message'] ?? 'Email invalide',
-          statusCode: 400,
+          message: _serverMessage(response.data) ??
+              'Le courriel n’a pas pu être envoyé. Réessayez plus tard.',
+          statusCode: response.statusCode,
         );
       }
       throw NetworkException(message: 'Erreur réseau: ${e.message}');
@@ -269,15 +273,28 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         );
       }
     } on DioException catch (e) {
-      if (e.response?.statusCode == 400) {
+      final response = e.response;
+      if (response != null) {
         throw ServerException(
-          message: e.response?.data['message'] ??
-              'le lien de récupération est expiré',
-          statusCode: 400,
+          message: _serverMessage(response.data) ??
+              'Le lien de récupération est expiré',
+          statusCode: response.statusCode,
         );
       }
       throw NetworkException(message: 'Erreur réseau: ${e.message}');
     }
+  }
+
+  /// Message du serveur : le detail d'une erreur de validation, sinon message.
+  String? _serverMessage(dynamic data) {
+    if (data is! Map) return null;
+    final errors = data['errors'];
+    if (errors is List && errors.isNotEmpty && errors.first is Map) {
+      final detail = (errors.first as Map)['message'];
+      if (detail is String && detail.isNotEmpty) return detail;
+    }
+    final message = data['message'];
+    return message is String && message.isNotEmpty ? message : null;
   }
 
   // --- Mise à jour du profil ---

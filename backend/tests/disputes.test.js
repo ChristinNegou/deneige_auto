@@ -215,7 +215,7 @@ describe('Dispute flow (client report, worker response, admin decision)', () => 
     const evidence = await request(app)
       .post(`/api/disputes/${disputeId}/evidence`)
       .set(auth(worker))
-      .send({ photos: ['https://img.test/avant.jpg'] });
+      .send({ photos: ['https://res.cloudinary.com/test/image/upload/deneige-auto/disputes/avant.jpg'] });
     expect(evidence.status).toBe(200);
 
     const responded = await request(app)
@@ -223,14 +223,14 @@ describe('Dispute flow (client report, worker response, admin decision)', () => 
       .set(auth(worker))
       .send({
         text: 'Les quatre roues ont été dégagées, voir les photos jointes.',
-        photos: ['https://img.test/apres.jpg'],
+        photos: ['https://res.cloudinary.com/test/image/upload/deneige-auto/disputes/apres.jpg'],
       });
     expect(responded.status).toBe(200);
 
     const saved = await Dispute.findById(disputeId);
     expect(saved.response.photos.map((p) => p.url)).toEqual([
-      'https://img.test/avant.jpg',
-      'https://img.test/apres.jpg',
+      'https://res.cloudinary.com/test/image/upload/deneige-auto/disputes/avant.jpg',
+      'https://res.cloudinary.com/test/image/upload/deneige-auto/disputes/apres.jpg',
     ]);
     expect(saved.evidence.photos).toHaveLength(0);
 

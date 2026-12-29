@@ -16,6 +16,12 @@ class TipPaid extends TipPaymentResult {
   const TipPaid(this.workerName);
 }
 
+/// Paye, mais la confirmation au serveur n'a pas abouti (reseau, serveur
+/// indisponible) : le webhook Stripe l'enregistre et le verse quand meme.
+class TipPaidPending extends TipPaymentResult {
+  const TipPaidPending();
+}
+
 /// Le client a ferme la fenetre de paiement : rien n'est preleve.
 class TipCancelled extends TipPaymentResult {
   const TipCancelled();
@@ -104,9 +110,15 @@ class TipPayment {
       );
       return TipPaid(response.data['workerName'] as String?);
     } catch (e) {
-      // Paiement fait : le serveur l'enregistre aussi a la reception de la
-      // confirmation Stripe (webhook), le pourboire n'est donc pas perdu.
-      return TipFailed(_serverMessage(e));
+      // Refus explicite du serveur (deja un pourboire : ce paiement est
+      // rembourse, paiement invalide) : on affiche sa raison.
+      final status = e is DioException ? e.response?.statusCode : null;
+      if (status != null && status >= 400 && status < 500) {
+        return TipFailed(_serverMessage(e));
+      }
+      // Reseau ou serveur indisponible : le paiement est fait et le serveur
+      // l'enregistre a la confirmation Stripe (webhook), rien n'est perdu.
+      return const TipPaidPending();
     }
   }
 }

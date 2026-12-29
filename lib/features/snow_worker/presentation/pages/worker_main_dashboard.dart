@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -91,27 +92,32 @@ class _WorkerMainDashboardState extends State<WorkerMainDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(AppTheme.systemOverlayStyle);
-
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(create: (_) => sl<HomeBloc>()),
-        BlocProvider(create: (_) => sl<WorkerJobsBloc>()),
-        BlocProvider(create: (_) => sl<WorkerAvailabilityBloc>()),
-        BlocProvider(create: (_) => sl<WorkerStatsBloc>()),
-      ],
-      child: Scaffold(
-        backgroundColor: AppTheme.background,
-        body: Stack(
-          children: [
-            IndexedStack(
-              index: _currentIndex,
-              children: _pages,
-            ),
-            _buildDraggableFab(context),
-          ],
+    // Chaque onglet commence par un en-tete en degrade : icones claires
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemOverlayStyle.copyWith(
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider(create: (_) => sl<HomeBloc>()),
+          BlocProvider(create: (_) => sl<WorkerJobsBloc>()),
+          BlocProvider(create: (_) => sl<WorkerAvailabilityBloc>()),
+          BlocProvider(create: (_) => sl<WorkerStatsBloc>()),
+        ],
+        child: Scaffold(
+          backgroundColor: AppTheme.background,
+          body: Stack(
+            children: [
+              IndexedStack(
+                index: _currentIndex,
+                children: _pages,
+              ),
+              if (AppConfig.enableAIAssistant) _buildDraggableFab(context),
+            ],
+          ),
+          bottomNavigationBar: _buildBottomNavBar(),
         ),
-        bottomNavigationBar: _buildBottomNavBar(),
       ),
     );
   }

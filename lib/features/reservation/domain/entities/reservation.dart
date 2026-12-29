@@ -43,6 +43,11 @@ class Reservation extends Equatable {
   final double? locationLongitude;
   final String? locationAddress;
 
+  /// Adresse choisie a la creation : une modification ne peut pas s'en
+  /// eloigner de plus de AppConfig.maxEditDistanceKm.
+  final double? originLatitude;
+  final double? originLongitude;
+
   const Reservation({
     required this.id,
     required this.userId,
@@ -76,6 +81,8 @@ class Reservation extends Equatable {
     this.locationLatitude,
     this.locationLongitude,
     this.locationAddress,
+    this.originLatitude,
+    this.originLongitude,
   });
 
   bool get isLate {
@@ -195,6 +202,8 @@ class Reservation extends Equatable {
     double? locationLatitude,
     double? locationLongitude,
     String? locationAddress,
+    double? originLatitude,
+    double? originLongitude,
   }) {
     return Reservation(
       id: id ?? this.id,
@@ -230,6 +239,8 @@ class Reservation extends Equatable {
       locationLatitude: locationLatitude ?? this.locationLatitude,
       locationLongitude: locationLongitude ?? this.locationLongitude,
       locationAddress: locationAddress ?? this.locationAddress,
+      originLatitude: originLatitude ?? this.originLatitude,
+      originLongitude: originLongitude ?? this.originLongitude,
     );
   }
 
@@ -267,6 +278,8 @@ class Reservation extends Equatable {
         locationLatitude,
         locationLongitude,
         locationAddress,
+        originLatitude,
+        originLongitude,
       ];
 }
 

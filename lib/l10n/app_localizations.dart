@@ -230,6 +230,12 @@ abstract class AppLocalizations {
   /// **'Plus tôt'**
   String get common_earlier;
 
+  /// No description provided for @common_last7Days.
+  ///
+  /// In fr, this message translates to:
+  /// **'7 derniers jours'**
+  String get common_last7Days;
+
   /// No description provided for @common_details.
   ///
   /// In fr, this message translates to:
@@ -884,6 +890,48 @@ abstract class AppLocalizations {
   /// **'Paramètres de notification'**
   String get notifications_settings;
 
+  /// No description provided for @notifications_filterAll.
+  ///
+  /// In fr, this message translates to:
+  /// **'Toutes'**
+  String get notifications_filterAll;
+
+  /// No description provided for @notifications_filterUnread.
+  ///
+  /// In fr, this message translates to:
+  /// **'Non lues'**
+  String get notifications_filterUnread;
+
+  /// No description provided for @notifications_catReservations.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réservations'**
+  String get notifications_catReservations;
+
+  /// No description provided for @notifications_catPayments.
+  ///
+  /// In fr, this message translates to:
+  /// **'Paiements'**
+  String get notifications_catPayments;
+
+  /// No description provided for @notifications_catMessages.
+  ///
+  /// In fr, this message translates to:
+  /// **'Messages'**
+  String get notifications_catMessages;
+
+  /// No description provided for @notifications_catOther.
+  ///
+  /// In fr, this message translates to:
+  /// **'Autres'**
+  String get notifications_catOther;
+
+  /// No description provided for @notifications_emptyFilter.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien dans cette catégorie pour le moment'**
+  String get notifications_emptyFilter;
+
   /// No description provided for @reservation_myReservations.
   ///
   /// In fr, this message translates to:
@@ -1207,6 +1255,12 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Le travail a commencé : les {amount} payés ne sont pas remboursés.'**
   String cancel_refundNone(String amount);
+
+  /// No description provided for @cancel_workerLate.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le déneigeur n’est pas arrivé avant l’heure limite : aucuns frais ne sont retenus.'**
+  String get cancel_workerLate;
 
   /// No description provided for @cancel_notPaid.
   ///
@@ -2456,6 +2510,36 @@ abstract class AppLocalizations {
   /// **'Waze'**
   String get worker_waze;
 
+  /// No description provided for @worker_directions.
+  ///
+  /// In fr, this message translates to:
+  /// **'Itinéraire'**
+  String get worker_directions;
+
+  /// No description provided for @worker_directionsOpenWith.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ouvrir avec'**
+  String get worker_directionsOpenWith;
+
+  /// No description provided for @worker_directionsUnavailable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucune application de cartes trouvée sur ce téléphone.'**
+  String get worker_directionsUnavailable;
+
+  /// No description provided for @worker_appleMaps.
+  ///
+  /// In fr, this message translates to:
+  /// **'Plans'**
+  String get worker_appleMaps;
+
+  /// No description provided for @worker_chatAcceptFirst.
+  ///
+  /// In fr, this message translates to:
+  /// **'Acceptez d\'abord ce job pour pouvoir écrire au client.'**
+  String get worker_chatAcceptFirst;
+
   /// No description provided for @worker_service.
   ///
   /// In fr, this message translates to:
@@ -2924,18 +3008,6 @@ abstract class AppLocalizations {
   /// **'Veuillez décrire le problème'**
   String get dispute_describeRequired;
 
-  /// No description provided for @dispute_amountExceedsPaid.
-  ///
-  /// In fr, this message translates to:
-  /// **'Le montant ne peut pas dépasser le prix payé'**
-  String get dispute_amountExceedsPaid;
-
-  /// No description provided for @dispute_amountMustBePositive.
-  ///
-  /// In fr, this message translates to:
-  /// **'Le montant doit être positif'**
-  String get dispute_amountMustBePositive;
-
   /// No description provided for @dispute_respondTitle.
   ///
   /// In fr, this message translates to:
@@ -3215,7 +3287,7 @@ abstract class AppLocalizations {
   /// No description provided for @clientHome_tipSent.
   ///
   /// In fr, this message translates to:
-  /// **'Pourboire de {amount}\$ envoyé à {name}'**
+  /// **'Pourboire de {amount} envoyé à {name}'**
   String clientHome_tipSent(String amount, String name);
 
   /// No description provided for @clientHome_tipErrorPrefix.
@@ -3308,6 +3380,54 @@ abstract class AppLocalizations {
   /// **'Réserver un déneigement'**
   String get clientHome_heroCta;
 
+  /// No description provided for @clientHome_promo1Subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Un déneigeur près de chez vous s\'en occupe.'**
+  String get clientHome_promo1Subtitle;
+
+  /// No description provided for @clientHome_promo2Title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prête 30 min avant votre départ.'**
+  String get clientHome_promo2Title;
+
+  /// No description provided for @clientHome_promo2Subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réservez jusqu\'à 31 jours à l\'avance.'**
+  String get clientHome_promo2Subtitle;
+
+  /// No description provided for @clientHome_promo3Title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Paiement sécurisé par carte.'**
+  String get clientHome_promo3Title;
+
+  /// No description provided for @clientHome_promo3Subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Remboursé si ce n\'est pas fait à temps.'**
+  String get clientHome_promo3Subtitle;
+
+  /// No description provided for @clientHome_promoCta.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réserver'**
+  String get clientHome_promoCta;
+
+  /// No description provided for @clientHome_promo4Title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Des déneigeurs vérifiés.'**
+  String get clientHome_promo4Title;
+
+  /// No description provided for @clientHome_promo4Subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pièce d\'identité contrôlée et notes des clients.'**
+  String get clientHome_promo4Subtitle;
+
   /// No description provided for @clientHome_shortcuts.
   ///
   /// In fr, this message translates to:
@@ -3368,12 +3488,6 @@ abstract class AppLocalizations {
   /// **'Choisir depuis la galerie'**
   String get dispute_chooseFromGallery;
 
-  /// No description provided for @dispute_claimedAmountOptional.
-  ///
-  /// In fr, this message translates to:
-  /// **'Montant réclamé (optionnel)'**
-  String get dispute_claimedAmountOptional;
-
   /// No description provided for @dispute_photosEvidence.
   ///
   /// In fr, this message translates to:
@@ -3397,12 +3511,6 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Description trop courte (minimum 20 caractères)'**
   String get dispute_descriptionTooShort;
-
-  /// No description provided for @dispute_invalidAmount.
-  ///
-  /// In fr, this message translates to:
-  /// **'Montant invalide'**
-  String get dispute_invalidAmount;
 
   /// No description provided for @dispute_submit.
   ///
@@ -4400,6 +4508,24 @@ abstract class AppLocalizations {
   /// **'Autre'**
   String get support_subjectOther;
 
+  /// No description provided for @support_myRequests.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mes demandes'**
+  String get support_myRequests;
+
+  /// No description provided for @support_myRequestsEmpty.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous n’avez encore envoyé aucune demande au support.'**
+  String get support_myRequestsEmpty;
+
+  /// No description provided for @support_teamReply.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réponse du support'**
+  String get support_teamReply;
+
   /// No description provided for @support_statusPending.
   ///
   /// In fr, this message translates to:
@@ -4547,7 +4673,7 @@ abstract class AppLocalizations {
   /// No description provided for @faq_a8.
   ///
   /// In fr, this message translates to:
-  /// **'Oui. Le montant remboursé dépend de l\'avancement du travail :\n• Tant que le déneigeur n\'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement'**
+  /// **'Oui. Le montant remboursé dépend de l\'avancement du travail :\n• Tant que le déneigeur n\'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement\n• Déneigeur pas arrivé avant l\'heure limite (travail non commencé) : remboursement complet'**
   String get faq_a8;
 
   /// No description provided for @faq_q9.
@@ -4643,7 +4769,7 @@ abstract class AppLocalizations {
   /// No description provided for @faq_a16.
   ///
   /// In fr, this message translates to:
-  /// **'Pour créer un litige:\n1. Allez dans Profil > Mes litiges > Créer un litige\n2. Sélectionnez la réservation concernée\n3. Choisissez le type de problème (travail incomplet, qualité insuffisante, dommage, etc.)\n4. Décrivez la situation en détail\n5. Ajoutez des photos comme preuves\n6. Indiquez le montant réclamé si applicable\n7. Soumettez votre litige'**
+  /// **'Pour créer un litige:\n1. Allez dans Profil > Mes litiges > Créer un litige\n2. Sélectionnez la réservation concernée\n3. Choisissez le type de problème (travail incomplet, qualité insuffisante, dommage, etc.)\n4. Décrivez la situation en détail\n5. Ajoutez des photos comme preuves\n6. Soumettez votre litige'**
   String get faq_a16;
 
   /// No description provided for @faq_q17.
@@ -4727,7 +4853,7 @@ abstract class AppLocalizations {
   /// No description provided for @faq_a23.
   ///
   /// In fr, this message translates to:
-  /// **'Si le litige est résolu en votre faveur, le remboursement est automatiquement traité sur votre méthode de paiement originale. Le délai est généralement de 3-5 jours ouvrables selon votre banque.'**
+  /// **'Si le litige est résolu en votre faveur, le remboursement est automatiquement traité sur votre méthode de paiement originale. Le délai est généralement de 5 à 10 jours ouvrables selon votre banque.'**
   String get faq_a23;
 
   /// No description provided for @faq_q24.
@@ -4895,7 +5021,7 @@ abstract class AppLocalizations {
   /// No description provided for @wfaq_a10.
   ///
   /// In fr, this message translates to:
-  /// **'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule est introuvable après 15 minutes et sans réponse du client, vous pouvez signaler le problème et annuler le job sans pénalité.'**
+  /// **'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule reste introuvable et que le client ne répond pas, annulez avec la raison « Véhicule introuvable » (possible 15 minutes après être parti) : aucune pénalité, vous recevez votre compensation et un litige est ouvert pour vérification. Le client peut le contester.'**
   String get wfaq_a10;
 
   /// No description provided for @wfaq_q11.
@@ -5051,7 +5177,7 @@ abstract class AppLocalizations {
   /// No description provided for @wfaq_a23.
   ///
   /// In fr, this message translates to:
-  /// **'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 7 jours. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.'**
+  /// **'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 72 heures suivant la décision. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.'**
   String get wfaq_a23;
 
   /// No description provided for @wfaq_q24.
@@ -5567,7 +5693,7 @@ abstract class AppLocalizations {
   /// No description provided for @resDetail_tipSent.
   ///
   /// In fr, this message translates to:
-  /// **'Merci! Pourboire de {amount}\$ envoyé'**
+  /// **'Merci ! Pourboire de {amount} envoyé'**
   String resDetail_tipSent(String amount);
 
   /// No description provided for @resDetail_ratingSuccess.
@@ -5623,6 +5749,12 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Total'**
   String get activities_total;
+
+  /// No description provided for @activities_allVehicles.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tous les véhicules'**
+  String get activities_allVehicles;
 
   /// No description provided for @reservationSuccess_title.
   ///
@@ -5717,8 +5849,14 @@ abstract class AppLocalizations {
   /// No description provided for @payment_creationFailedHelp.
   ///
   /// In fr, this message translates to:
-  /// **'Si un montant a été prélevé sans être remboursé, contactez le support : nous réglerons la situation.'**
+  /// **'Votre paiement n’est pas perdu : réessayez sans repayer. Si la réservation ne peut pas être enregistrée, vous êtes remboursé en entier automatiquement dans l’heure (5 à 10 jours ouvrables pour le voir sur votre carte).'**
   String get payment_creationFailedHelp;
+
+  /// No description provided for @payment_retryCreation.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réessayer sans repayer'**
+  String get payment_retryCreation;
 
   /// No description provided for @payment_contactSupport.
   ///
@@ -6961,6 +7099,24 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Mon équipement de déneigement est défaillant'**
   String get worker_cancelReasonEquipmentFailureDesc;
+
+  /// No description provided for @worker_cancelReasonVehicleNotFound.
+  ///
+  /// In fr, this message translates to:
+  /// **'Véhicule introuvable'**
+  String get worker_cancelReasonVehicleNotFound;
+
+  /// No description provided for @worker_cancelReasonVehicleNotFoundDesc.
+  ///
+  /// In fr, this message translates to:
+  /// **'Je suis sur place, le véhicule n’y est pas et le client ne répond pas'**
+  String get worker_cancelReasonVehicleNotFoundDesc;
+
+  /// No description provided for @worker_cancelVehicleNotFoundInfo.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sans pénalité : le client paie les frais d’annulation et vous recevez votre compensation. Possible 15 minutes après être parti. Un litige est ouvert pour vérification et le client peut le contester.'**
+  String get worker_cancelVehicleNotFoundInfo;
 
   /// No description provided for @worker_cancelReasonFamilyEmergency.
   ///
@@ -8807,7 +8963,7 @@ abstract class AppLocalizations {
   /// No description provided for @workerFaq_a10.
   ///
   /// In fr, this message translates to:
-  /// **'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule est introuvable après 15 minutes et sans réponse du client, vous pouvez signaler le problème et annuler le job sans pénalité.'**
+  /// **'Utilisez la messagerie intégrée pour contacter le client. Si le véhicule reste introuvable et que le client ne répond pas, annulez avec la raison « Véhicule introuvable » (possible 15 minutes après être parti) : aucune pénalité, vous recevez votre compensation et un litige est ouvert pour vérification. Le client peut le contester.'**
   String get workerFaq_a10;
 
   /// No description provided for @workerFaq_q11.
@@ -8963,7 +9119,7 @@ abstract class AppLocalizations {
   /// No description provided for @workerFaq_a23.
   ///
   /// In fr, this message translates to:
-  /// **'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 7 jours. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.'**
+  /// **'Si vous n\'êtes pas d\'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 72 heures suivant la décision. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.'**
   String get workerFaq_a23;
 
   /// No description provided for @workerFaq_q24.
@@ -9446,6 +9602,42 @@ abstract class AppLocalizations {
   /// **'Annulé'**
   String get paymentsW_reversed;
 
+  /// No description provided for @paymentsW_upcoming.
+  ///
+  /// In fr, this message translates to:
+  /// **'Versements à venir'**
+  String get paymentsW_upcoming;
+
+  /// No description provided for @paymentsW_upcomingJob.
+  ///
+  /// In fr, this message translates to:
+  /// **'Déneigement'**
+  String get paymentsW_upcomingJob;
+
+  /// No description provided for @paymentsW_upcomingCompensation.
+  ///
+  /// In fr, this message translates to:
+  /// **'Compensation d\'annulation'**
+  String get paymentsW_upcomingCompensation;
+
+  /// No description provided for @paymentsW_waitingAccount.
+  ///
+  /// In fr, this message translates to:
+  /// **'Versé dès que vos paiements sont configurés'**
+  String get paymentsW_waitingAccount;
+
+  /// No description provided for @paymentsW_waitingHeld.
+  ///
+  /// In fr, this message translates to:
+  /// **'Bloqué pendant une contestation du client'**
+  String get paymentsW_waitingHeld;
+
+  /// No description provided for @paymentsW_waitingPayout.
+  ///
+  /// In fr, this message translates to:
+  /// **'En attente de versement'**
+  String get paymentsW_waitingPayout;
+
   /// No description provided for @paymentsW_loadError.
   ///
   /// In fr, this message translates to:
@@ -9469,6 +9661,258 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Ouvrir le site admin'**
   String get adminNotice_open;
+
+  /// No description provided for @rateTip_title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Service terminé !'**
+  String get rateTip_title;
+
+  /// No description provided for @rateTip_by.
+  ///
+  /// In fr, this message translates to:
+  /// **'par {name}'**
+  String rateTip_by(String name);
+
+  /// No description provided for @rateTip_yourWorker.
+  ///
+  /// In fr, this message translates to:
+  /// **'votre déneigeur'**
+  String get rateTip_yourWorker;
+
+  /// No description provided for @rateTip_howWasIt.
+  ///
+  /// In fr, this message translates to:
+  /// **'Comment était le service ?'**
+  String get rateTip_howWasIt;
+
+  /// No description provided for @rateTip_rating1.
+  ///
+  /// In fr, this message translates to:
+  /// **'Très insatisfait'**
+  String get rateTip_rating1;
+
+  /// No description provided for @rateTip_rating2.
+  ///
+  /// In fr, this message translates to:
+  /// **'Insatisfait'**
+  String get rateTip_rating2;
+
+  /// No description provided for @rateTip_rating3.
+  ///
+  /// In fr, this message translates to:
+  /// **'Correct'**
+  String get rateTip_rating3;
+
+  /// No description provided for @rateTip_rating4.
+  ///
+  /// In fr, this message translates to:
+  /// **'Satisfait'**
+  String get rateTip_rating4;
+
+  /// No description provided for @rateTip_rating5.
+  ///
+  /// In fr, this message translates to:
+  /// **'Excellent !'**
+  String get rateTip_rating5;
+
+  /// No description provided for @rateTip_addTip.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouter un pourboire ?'**
+  String get rateTip_addTip;
+
+  /// No description provided for @rateTip_allToWorker.
+  ///
+  /// In fr, this message translates to:
+  /// **'100 % va au déneigeur'**
+  String get rateTip_allToWorker;
+
+  /// No description provided for @rateTip_noTip.
+  ///
+  /// In fr, this message translates to:
+  /// **'Non'**
+  String get rateTip_noTip;
+
+  /// No description provided for @rateTip_customHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Montant'**
+  String get rateTip_customHint;
+
+  /// No description provided for @rateTip_invalidAmount.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le pourboire doit être entre {min} et {max}'**
+  String rateTip_invalidAmount(String min, String max);
+
+  /// No description provided for @rateTip_tip.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pourboire'**
+  String get rateTip_tip;
+
+  /// No description provided for @rateTip_comment.
+  ///
+  /// In fr, this message translates to:
+  /// **'Commentaire (optionnel)'**
+  String get rateTip_comment;
+
+  /// No description provided for @rateTip_sendWithTip.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyer avec {amount} de pourboire'**
+  String rateTip_sendWithTip(String amount);
+
+  /// No description provided for @rateTip_send.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyer l’évaluation'**
+  String get rateTip_send;
+
+  /// No description provided for @rateTip_later.
+  ///
+  /// In fr, this message translates to:
+  /// **'Plus tard'**
+  String get rateTip_later;
+
+  /// No description provided for @rateTip_resultPhoto.
+  ///
+  /// In fr, this message translates to:
+  /// **'Photo du résultat'**
+  String get rateTip_resultPhoto;
+
+  /// No description provided for @rateTip_collapse.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réduire'**
+  String get rateTip_collapse;
+
+  /// No description provided for @rateTip_expand.
+  ///
+  /// In fr, this message translates to:
+  /// **'Agrandir'**
+  String get rateTip_expand;
+
+  /// No description provided for @rateTip_photoUnavailable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Photo non disponible'**
+  String get rateTip_photoUnavailable;
+
+  /// No description provided for @rateTip_tapFullScreen.
+  ///
+  /// In fr, this message translates to:
+  /// **'Appuyez pour voir en plein écran'**
+  String get rateTip_tapFullScreen;
+
+  /// No description provided for @rateTip_servicePrice.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prix du service'**
+  String get rateTip_servicePrice;
+
+  /// No description provided for @rateTip_viewDetails.
+  ///
+  /// In fr, this message translates to:
+  /// **'Voir les détails'**
+  String get rateTip_viewDetails;
+
+  /// No description provided for @tip_paidPending.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pourboire de {amount} payé : il sera transmis au déneigeur sous peu.'**
+  String tip_paidPending(String amount);
+
+  /// No description provided for @edit_optionsLocked.
+  ///
+  /// In fr, this message translates to:
+  /// **'Les options font partie du prix payé et ne peuvent pas être changées. Pour en ajouter ou en retirer, annulez cette réservation (c’est gratuit tant qu’aucun déneigeur ne l’a acceptée) puis créez-en une nouvelle.'**
+  String get edit_optionsLocked;
+
+  /// No description provided for @edit_sameCategoryVehicles.
+  ///
+  /// In fr, this message translates to:
+  /// **'Seuls vos véhicules de la même catégorie (même prix) sont proposés.'**
+  String get edit_sameCategoryVehicles;
+
+  /// No description provided for @edit_addressTooFar.
+  ///
+  /// In fr, this message translates to:
+  /// **'Cette adresse est à {distance} km de l\'adresse d\'origine (maximum {max} km). Pour un autre secteur, annulez cette réservation et créez-en une nouvelle.'**
+  String edit_addressTooFar(int distance, int max);
+
+  /// No description provided for @edit_addressLimit.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous pouvez déplacer le service jusqu\'à {max} km de l\'adresse d\'origine.'**
+  String edit_addressLimit(int max);
+
+  /// No description provided for @disputeD_teamThread.
+  ///
+  /// In fr, this message translates to:
+  /// **'Échanges avec l\'équipe'**
+  String get disputeD_teamThread;
+
+  /// No description provided for @disputeD_teamThreadHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Seuls vous et l\'équipe Déneige Auto voyez ces messages.'**
+  String get disputeD_teamThreadHint;
+
+  /// No description provided for @disputeD_fromTeam.
+  ///
+  /// In fr, this message translates to:
+  /// **'Équipe Déneige Auto'**
+  String get disputeD_fromTeam;
+
+  /// No description provided for @disputeD_fromMe.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous'**
+  String get disputeD_fromMe;
+
+  /// No description provided for @disputeD_writeToTeam.
+  ///
+  /// In fr, this message translates to:
+  /// **'Écrire à l\'équipe…'**
+  String get disputeD_writeToTeam;
+
+  /// No description provided for @disputeD_send.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyer'**
+  String get disputeD_send;
+
+  /// No description provided for @disputeD_messageNotSent.
+  ///
+  /// In fr, this message translates to:
+  /// **'Votre message n\'a pas pu être envoyé. Réessayez.'**
+  String get disputeD_messageNotSent;
+
+  /// No description provided for @reservation_bookAgain.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réserver à nouveau'**
+  String get reservation_bookAgain;
+
+  /// No description provided for @reuse_title.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre une réservation'**
+  String get reuse_title;
+
+  /// No description provided for @reuse_subtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Véhicule, emplacement, adresse et options déjà remplis'**
+  String get reuse_subtitle;
+
+  /// No description provided for @reuse_vehicleMissing.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le véhicule de cette réservation n\'existe plus. Choisissez-en un autre.'**
+  String get reuse_vehicleMissing;
 }
 
 class _AppLocalizationsDelegate

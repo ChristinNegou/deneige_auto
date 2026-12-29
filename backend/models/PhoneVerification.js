@@ -34,6 +34,9 @@ const phoneVerificationSchema = new mongoose.Schema({
     pendingRegistration: {
         email: String,
         password: String, // Hashé
+        // Doit figurer dans le schema : sinon Mongoose le supprime et le
+        // mot de passe deja hashe serait hashe une seconde fois.
+        passwordHashed: Boolean,
         firstName: String,
         lastName: String,
         dateOfBirth: Date,

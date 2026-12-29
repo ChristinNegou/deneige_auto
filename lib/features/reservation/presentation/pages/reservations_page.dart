@@ -9,6 +9,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_illustration.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../reservation/presentation/bloc/reservation_list_bloc.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class ReservationsPage extends StatelessWidget {
   const ReservationsPage({super.key});
@@ -30,7 +32,18 @@ class ReservationsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: AppBar(
+      appBar: GradientAppBar(
+        title: l10n.reservation_myReservations,
+        image: PromoImages.calendar,
+        colors: PromoGradients.night,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () {
+              context.read<ReservationListBloc>().add(RefreshReservations());
+            },
+          ),
+        ],
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
@@ -41,15 +54,6 @@ class ReservationsView extends StatelessWidget {
             }
           },
         ),
-        title: Text(l10n.reservation_myReservations),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () {
-              context.read<ReservationListBloc>().add(RefreshReservations());
-            },
-          ),
-        ],
       ),
       body: BlocConsumer<ReservationListBloc, ReservationListState>(
         listener: (context, state) {

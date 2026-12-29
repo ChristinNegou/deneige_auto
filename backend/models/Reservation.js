@@ -4,6 +4,8 @@
  */
 
 const mongoose = require('mongoose');
+// Modele de la reference parkingSpot (anciennes reservations, populate)
+require('./ParkingSpot');
 
 // --- Schéma principal ---
 
@@ -203,6 +205,11 @@ const reservationSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+    // Remboursement admin en cours (un seul a la fois)
+    adminRefundLockedAt: {
+        type: Date,
+        default: null,
+    },
     notes: {
         type: String,
         trim: true,
@@ -349,6 +356,13 @@ const reservationSchema = new mongoose.Schema({
             type: String,
             trim: true,
         },
+    },
+
+    // Adresse choisie a la creation : une modification ne peut pas
+    // s'en eloigner de plus de MAX_EDIT_DISTANCE_KM (utils/geo.js).
+    originalLocation: {
+        coordinates: { type: [Number], default: undefined }, // [longitude, latitude]
+        address: { type: String, trim: true },
     },
 
     // Mise en relation : deneigeurs deja prevenus, alerte "personne n'a
@@ -616,8 +630,19 @@ reservationSchema.index({ 'payout.status': 1, workerId: 1 }); // Pour versements
 reservationSchema.index({ createdAt: -1 });
 reservationSchema.index({ completedAt: -1 });
 
-// Index pour recherche par paymentIntentId (webhooks Stripe)
-reservationSchema.index({ paymentIntentId: 1 }, { sparse: true });
+// Index pour recherche par paymentIntentId (webhooks Stripe). Unique : un
+// paiement ne sert qu'a une seule reservation, meme si deux demandes de
+// creation arrivent en meme temps. Les reservations sans paiement (null)
+// ne sont pas concernees. Remplace l'ancien index "paymentIntentId_1" :
+// node scripts/make-payment-intent-unique.js
+reservationSchema.index(
+    { paymentIntentId: 1 },
+    {
+        name: 'paymentIntentId_unique',
+        unique: true,
+        partialFilterExpression: { paymentIntentId: { $type: 'string' } },
+    },
+);
 
 // Index pour les disputes
 reservationSchema.index({ 'dispute.hasDispute': 1, 'dispute.disputeStatus': 1 });
@@ -679,22 +704,6 @@ reservationSchema.pre('save', function(next) {
 
 // --- Méthodes statiques ---
 
-/**
- * Récupère les réservations à venir d'un utilisateur (non terminées, non annulées).
- * @param {ObjectId} userId - Identifiant de l'utilisateur
- * @returns {Query} Réservations triées par date de départ croissante
- */
-reservationSchema.statics.getUpcoming = function(userId) {
-    return this.find({
-        userId,
-        status: { $in: ['pending', 'assigned', 'inProgress'] },
-        departureTime: { $gte: new Date() },
-    })
-        .populate('vehicleId')
-        .populate('parkingSpotId')
-        .populate('workerId', 'firstName lastName phoneNumber')
-        .sort({ departureTime: 1 });
-};
 
 // Validation: au moins un emplacement doit être défini
 reservationSchema.pre('save', function(next) {

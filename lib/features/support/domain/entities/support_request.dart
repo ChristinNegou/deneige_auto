@@ -106,6 +106,17 @@ enum SupportStatus {
   }
 }
 
+/// Reponse de l'equipe de support a une demande.
+class SupportResponse extends Equatable {
+  final String message;
+  final DateTime? sentAt;
+
+  const SupportResponse({required this.message, this.sentAt});
+
+  @override
+  List<Object?> get props => [message, sentAt];
+}
+
 class SupportRequest extends Equatable {
   final String? id;
   final SupportSubject subject;
@@ -114,6 +125,7 @@ class SupportRequest extends Equatable {
   final String? adminNotes;
   final DateTime? createdAt;
   final DateTime? resolvedAt;
+  final List<SupportResponse> responses;
 
   const SupportRequest({
     this.id,
@@ -123,6 +135,7 @@ class SupportRequest extends Equatable {
     this.adminNotes,
     this.createdAt,
     this.resolvedAt,
+    this.responses = const [],
   });
 
   @override
@@ -134,5 +147,6 @@ class SupportRequest extends Equatable {
         adminNotes,
         createdAt,
         resolvedAt,
+        responses,
       ];
 }

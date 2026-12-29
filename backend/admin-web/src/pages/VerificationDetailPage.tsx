@@ -32,6 +32,26 @@ function DocumentImage({ url, label }: { url?: string; label: string }) {
   );
 }
 
+
+const RECOMMENDATIONS: Record<string, string> = {
+  approve: 'Approuver',
+  reject: 'Refuser (à confirmer par un admin)',
+  manual_review: 'Révision manuelle',
+};
+
+const DOCUMENT_TYPES: Record<string, string> = {
+  permis_conduire: 'Permis de conduire',
+  passeport: 'Passeport',
+  carte_assurance_maladie: 'Carte d’assurance maladie',
+  carte_resident: 'Carte de résident permanent',
+  autre: 'Autre',
+  invalide: 'Invalide',
+};
+
+/** Ligne de score sur 100, si l'IA l'a donne. */
+const score = (label: string, value?: number) =>
+  value === undefined || value === null ? null : <Field label={label}>{Math.round(value)} / 100</Field>;
+
 export function VerificationDetailPage() {
   const { id = '' } = useParams();
   const qc = useQueryClient();
@@ -120,11 +140,25 @@ export function VerificationDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title={<span className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-glacier" aria-hidden />Analyse automatique</span>}>
-          {ai && (ai.confidence !== undefined || ai.issues?.length || ai.recommendation) ? (
+          {ai && (ai.overallScore !== undefined || ai.recommendation || ai.issues?.length) ? (
             <dl className="divide-y divide-line/60">
-              {ai.recommendation && <Field label="Recommandation">{ai.recommendation}</Field>}
-              {ai.confidence !== undefined && <Field label="Confiance">{Math.round(ai.confidence * (ai.confidence <= 1 ? 100 : 1))} %</Field>}
-              {ai.faceMatch?.score !== undefined && <Field label="Correspondance du visage">{Math.round(ai.faceMatch.score * (ai.faceMatch.score <= 1 ? 100 : 1))} %</Field>}
+              {ai.recommendation && <Field label="Recommandation">{RECOMMENDATIONS[ai.recommendation] ?? ai.recommendation}</Field>}
+              {ai.summary && <Field label="Résumé">{ai.summary}</Field>}
+              <Field label="Nom du compte">{ai.accountName || user.name}</Field>
+              <Field label="Nom sur la pièce">
+                {ai.extractedData?.fullName || 'Illisible'}
+                {ai.nameMatches === false && <span className="ml-2"><Badge tone="danger">Ne correspond pas</Badge></span>}
+                {ai.nameMatches === true && <span className="ml-2"><Badge tone="ok">Correspond</Badge></span>}
+              </Field>
+              <Field label="Type de pièce">{DOCUMENT_TYPES[ai.extractedData?.documentType ?? ''] ?? ai.extractedData?.documentType ?? '—'}</Field>
+              <Field label="Expiration de la pièce">
+                {ai.extractedData?.expiryDate || 'Illisible'}
+                {ai.documentExpired && <span className="ml-2"><Badge tone="danger">Expirée</Badge></span>}
+              </Field>
+              {score('Score global', ai.overallScore)}
+              {score('Correspondance du visage', ai.faceMatchScore)}
+              {score('Authenticité de la pièce', ai.documentAuthenticityScore)}
+              {score('Personne réelle (selfie)', ai.livenessScore)}
               <Field label="Problèmes détectés">{ai.issues?.length ? ai.issues.join(', ') : 'Aucun'}</Field>
             </dl>
           ) : (

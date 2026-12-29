@@ -4,6 +4,7 @@ const Reservation = require('../models/Reservation');
 const Notification = require('../models/Notification');
 const Transaction = require('../models/Transaction');
 const { workerShareOf } = require('../services/pricingService');
+const { DUE_PAYOUT_STATUSES } = require('../services/payoutService');
 
 // Get payment methods from Stripe Customer
 exports.getPaymentMethods = async (req, res) => {
@@ -126,24 +127,39 @@ exports.setDefaultPaymentMethod = async (req, res) => {
  */
 exports.getPendingPayouts = async (req, res) => {
   try {
+    // Parts de deneigements termines et compensations d'annulation pas encore
+    // versees (bloquees pendant une contestation de carte comprises)
+    const dueStatuses = [...DUE_PAYOUT_STATUSES, 'held'];
     const reservations = await Reservation.find({
       workerId: req.user.id,
-      paymentStatus: 'paid',
-      status: 'completed',
-      'payout.status': { $ne: 'paid' },
+      $or: [
+        { status: 'completed', paymentStatus: 'paid', 'payout.status': { $in: dueStatuses } },
+        { status: 'cancelled', 'cancellationFee.charged': true, 'payout.status': { $in: dueStatuses } },
+      ],
     })
       .populate('userId', 'firstName lastName')
       .populate('vehicle')
-      .sort({ completedAt: -1 });
+      .sort({ updatedAt: -1 });
 
-    const pendingPayouts = reservations.map(r => ({
-      reservationId: r._id,
-      client: `${r.userId.firstName} ${r.userId.lastName}`,
-      totalPrice: r.totalPrice,
-      expectedAmount: workerShareOf(r),
-      completedAt: r.completedAt,
-      status: r.payout?.status || 'pending',
-    }));
+    const pendingPayouts = reservations.map(r => {
+      const isCompensation = r.status === 'cancelled';
+      return {
+        reservationId: r._id,
+        type: isCompensation ? 'cancellation_compensation' : 'job',
+        client: r.userId ? `${r.userId.firstName} ${r.userId.lastName}` : 'Client',
+        totalPrice: r.totalPrice,
+        // Compensation : montant fixe a l'annulation. Part : reduite si une
+        // partie a deja ete reprise apres un litige.
+        expectedAmount: isCompensation
+          ? (r.payout?.workerAmount || 0)
+          : (typeof r.payout?.workerAmount === 'number' && r.payout.workerAmount > 0
+            ? r.payout.workerAmount
+            : workerShareOf(r)),
+        completedAt: r.completedAt || null,
+        cancelledAt: r.cancelledAt || null,
+        status: r.payout?.status || 'pending',
+      };
+    });
 
     res.json({
       success: true,

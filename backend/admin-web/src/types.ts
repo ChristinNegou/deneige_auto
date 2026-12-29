@@ -109,6 +109,7 @@ export interface Reservation {
   basePrice?: number;
   refundAmount?: number;
   refundedAt?: string | null;
+  cancellationFee?: { amount?: number; percentage?: number; charged?: boolean };
   tipAmount?: number;
   rating?: number;
   serviceOptions?: string[];
@@ -152,11 +153,18 @@ export interface VerificationDetail {
     status: string;
     documents?: Record<'idFront' | 'idBack' | 'selfie', { url?: string } | undefined>;
     aiAnalysis?: {
-      confidence?: number;
       recommendation?: string;
+      summary?: string | null;
+      overallScore?: number;
+      faceMatchScore?: number;
+      documentAuthenticityScore?: number;
+      livenessScore?: number;
       issues?: string[];
-      extractedData?: Record<string, unknown>;
-      faceMatch?: { score?: number; match?: boolean };
+      accountName?: string;
+      nameMatches?: boolean | null;
+      documentExpired?: boolean | null;
+      extractedData?: { documentType?: string; fullName?: string | null; expiryDate?: string | null };
+      analyzedAt?: string;
     };
     decision?: { result?: string; decidedAt?: string; reason?: string | null; adminNotes?: string | null };
     submittedAt?: string;
@@ -195,6 +203,8 @@ export interface Dispute {
   };
   deadlines?: { responseDeadline?: string; resolutionDeadline?: string };
   adminNotes?: { note: string; addedAt?: string; addedBy?: PersonRef }[];
+  /** Echanges avec l'equipe : un fil par partie (audience). */
+  messages?: DisputeMessage[];
   aiAnalysis?: {
     recommendedDecision?: string;
     confidence?: number;
@@ -202,6 +212,35 @@ export interface Dispute {
     suggestedRefundPercent?: number;
     riskFactors?: string[];
   };
+}
+
+export interface DisputeMessage {
+  _id: string;
+  authorRole: 'admin' | 'client' | 'worker';
+  audience: 'claimant' | 'respondent';
+  text: string;
+  createdAt: string;
+}
+
+/** Litiges d'une meme reservation, regroupes sur une ligne. */
+export interface DisputeGroup {
+  reservation: {
+    _id: string;
+    totalPrice?: number;
+    refundAmount?: number;
+    status?: string;
+    departureTime?: string;
+    address?: string;
+    client?: PersonRef | null;
+    worker?: PersonRef | null;
+  };
+  disputes: { _id: string; type: string; status: string; priority?: string; createdAt: string }[];
+  count: number;
+  openCount: number;
+  priority: string;
+  status: string;
+  nextDeadline?: string | null;
+  lastActivity?: string;
 }
 
 export interface SupportRequest {

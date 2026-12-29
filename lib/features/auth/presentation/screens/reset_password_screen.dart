@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/gradient_app_bar.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../shared/widgets/app_button.dart';
 import '../../../../shared/widgets/app_text_field.dart';
@@ -53,6 +55,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: GradientAppBar(
+        title: l10n.resetPassword_title,
+        image: PromoImages.oldKey,
+        colors: PromoGradients.night,
+      ),
       body: Container(
         color: AppTheme.background,
         child: SafeArea(
@@ -93,42 +100,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SizedBox(height: 40),
-
-                      // Icône
-                      Container(
-                        width: 88,
-                        height: 88,
-                        decoration: BoxDecoration(
-                          color: isSuccess
-                              ? AppTheme.successLight
-                              : AppTheme.primaryLight,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          isSuccess ? Icons.check_rounded : Icons.lock_reset,
-                          size: 40,
-                          color:
-                              isSuccess ? AppTheme.success : AppTheme.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Titre
-                      Text(
-                        isSuccess
-                            ? l10n.resetPassword_successTitle
-                            : l10n.resetPassword_title,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.6,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
                       // Description
                       Text(
                         isSuccess

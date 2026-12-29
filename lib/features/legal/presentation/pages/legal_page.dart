@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../../l10n/app_localizations.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 enum LegalDocumentType {
   privacyPolicy,
@@ -35,11 +37,10 @@ class LegalPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(_title(context)),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
+      appBar: GradientAppBar(
+        title: _title(context),
+        image: PromoImages.scroll,
+        colors: PromoGradients.night,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -388,11 +389,10 @@ class LegalDocumentsListPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(AppLocalizations.of(context)!.legal_legalNotices),
-        backgroundColor: AppTheme.surface,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
+      appBar: GradientAppBar(
+        title: AppLocalizations.of(context)!.legal_legalNotices,
+        image: PromoImages.scroll,
+        colors: PromoGradients.night,
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),

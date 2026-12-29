@@ -13,6 +13,9 @@
   # Ou démarrer l'application (Flutter détectera automatiquement l'émulateur)
   flutter run
 
+  # lancer l'application en mode developpement
+   flutter run --dart-define=API_URL=http://192.168.40.228:3000/api
+
   # Ou spécifier un appareil précis
   flutter run -d emulator-5556
 

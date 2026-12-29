@@ -4,6 +4,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/notification.dart';
 import '../../services/notification_preferences_service.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Page de paramètres des notifications - Style apps modernes (Uber, DoorDash)
 class NotificationSettingsPage extends StatefulWidget {
@@ -37,8 +39,10 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(l10n.notifications_title),
+      appBar: GradientAppBar(
+        title: l10n.notifications_title,
+        image: PromoImages.satelliteAntenna,
+        colors: PromoGradients.violet,
       ),
       body: _isLoading
           ? Center(

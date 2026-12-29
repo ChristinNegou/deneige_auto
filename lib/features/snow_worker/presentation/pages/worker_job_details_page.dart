@@ -15,6 +15,7 @@ import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../chat/presentation/bloc/chat_bloc.dart';
 import '../../../chat/presentation/pages/chat_screen.dart';
+import '../widgets/directions_launcher.dart';
 import '../../domain/entities/worker_job.dart';
 import '../bloc/worker_jobs_bloc.dart';
 import '../widgets/client_contact_row.dart';
@@ -24,6 +25,8 @@ import '../../../disputes/presentation/pages/create_dispute_page.dart';
 import '../../../../core/utils/money.dart';
 import '../widgets/job_labels.dart';
 import 'package:intl/intl.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class WorkerJobDetailsPage extends StatefulWidget {
   final WorkerJob job;
@@ -192,14 +195,12 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(AppTheme.systemOverlayStyle);
-
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: _buildHeader(context),
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
@@ -237,27 +238,17 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 16),
-          Text(
-            AppLocalizations.of(context)!.worker_jobDetails,
-            style: AppTheme.headlineMedium,
-          ),
-          const Spacer(),
-          StatusBadge(
-            label: _getStatusLabel(job.status),
-            color: _getStatusColor(job.status),
-          ),
-        ],
-      ),
+  PreferredSizeWidget _buildHeader(BuildContext context) {
+    return GradientAppBar(
+      title: AppLocalizations.of(context)!.worker_jobDetails,
+      image: PromoImages.compass,
+      colors: PromoGradients.ember,
+      actions: [
+        StatusBadge(
+          label: _getStatusLabel(job.status),
+          color: _getStatusColor(job.status),
+        ),
+      ],
     );
   }
 
@@ -295,6 +286,21 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
   }
 
   void _openChat() {
+    // Le chat n'est ouvert qu'au deneigeur du job : avant d'accepter, on
+    // l'explique au lieu d'ouvrir une conversation refusee par le serveur.
+    if (_currentJob.status == JobStatus.pending) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.worker_chatAcceptFirst),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+          ),
+        ),
+      );
+      return;
+    }
+
     final authState = context.read<AuthBloc>().state;
     if (authState is! AuthAuthenticated) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -369,33 +375,17 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
           ),
           if (job.location != null) ...[
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openMaps(
-                        job.location!.latitude, job.location!.longitude),
-                    icon: const Icon(Icons.map_outlined, size: 18),
-                    label:
-                        Text(AppLocalizations.of(context)!.worker_googleMaps),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                    ),
-                  ),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _openDirections(
+                    job.location!.latitude, job.location!.longitude),
+                icon: const Icon(Icons.directions_rounded, size: 18),
+                label: Text(AppLocalizations.of(context)!.worker_directions),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openWaze(
-                        job.location!.latitude, job.location!.longitude),
-                    icon: const Icon(Icons.navigation_rounded, size: 18),
-                    label: Text(AppLocalizations.of(context)!.worker_waze),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ],
         ],
@@ -870,42 +860,14 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
     }
   }
 
-  Future<void> _openMaps(double lat, double lng) async {
-    double finalLat = lat;
-    double finalLng = lng;
-
+  Future<void> _openDirections(double lat, double lng) {
+    // Position par defaut de l'emulateur remplacee par Trois-Rivieres.
     final isEmulatorLocation =
         (lat - 37.4219983).abs() < 0.5 && (lng - (-122.084)).abs() < 0.5;
-
     if (isEmulatorLocation) {
-      finalLat = 46.3432;
-      finalLng = -72.5476;
+      return openDirections(context, 46.3432, -72.5476);
     }
-
-    final uri = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=$finalLat,$finalLng');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
-  Future<void> _openWaze(double lat, double lng) async {
-    double finalLat = lat;
-    double finalLng = lng;
-
-    final isEmulatorLocation =
-        (lat - 37.4219983).abs() < 0.5 && (lng - (-122.084)).abs() < 0.5;
-
-    if (isEmulatorLocation) {
-      finalLat = 46.3432;
-      finalLng = -72.5476;
-    }
-
-    final uri =
-        Uri.parse('https://waze.com/ul?ll=$finalLat,$finalLng&navigate=yes');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+    return openDirections(context, lat, lng);
   }
 
   Widget? _buildBottomButtons(BuildContext context) {
@@ -1048,12 +1010,12 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
 
   /// Check if the worker can report a problem for this job
   bool _canReportProblem() {
-    // Can report for completed jobs within 72 hours
+    // Travail termine : jusqu'a 24 h apres (meme delai que le serveur)
     if (job.status == JobStatus.completed) {
       if (job.completedAt != null) {
         final hoursSinceCompletion =
             DateTime.now().difference(job.completedAt!).inHours;
-        return hoursSinceCompletion < 72;
+        return hoursSinceCompletion < 24;
       }
       return false;
     }
@@ -1178,6 +1140,13 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
         label: l10n.worker_cancelReasonEquipmentFailure,
         description: l10n.worker_cancelReasonEquipmentFailureDesc,
       ),
+      // Sur place seulement : sans penalite, verifie par un litige
+      if (job.status == JobStatus.enRoute)
+        'vehicle_not_found': WorkerCancellationReason(
+          code: 'vehicle_not_found',
+          label: l10n.worker_cancelReasonVehicleNotFound,
+          description: l10n.worker_cancelReasonVehicleNotFoundDesc,
+        ),
     };
 
     String? selectedReasonCode;
@@ -1227,7 +1196,11 @@ class _WorkerJobDetailsPageState extends State<WorkerJobDetailsPage> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          AppLocalizations.of(context)!.worker_cancelWarning,
+                          selectedReasonCode == 'vehicle_not_found'
+                              ? AppLocalizations.of(context)!
+                                  .worker_cancelVehicleNotFoundInfo
+                              : AppLocalizations.of(context)!
+                                  .worker_cancelWarning,
                           style: TextStyle(
                             color: AppTheme.warning,
                             fontSize: 12,

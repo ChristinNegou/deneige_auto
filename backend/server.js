@@ -4,8 +4,12 @@
  * @module server
  */
 
-const express = require('express');
+// Variables d'environnement chargees AVANT tout autre module : certains
+// (Stripe dans les controleurs et services) lisent leur cle au chargement
 const dotenv = require('dotenv');
+dotenv.config();
+
+const express = require('express');
 const cors = require('cors');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -19,12 +23,13 @@ const mongoose = require('mongoose');
 const { initializeFirebase } = require('./services/firebaseService');
 const { runFullCleanup, getDatabaseStats } = require('./services/databaseCleanupService');
 const { processExpiredJobs } = require('./services/expiredJobsService');
+const { refundOrphanPayments } = require('./services/orphanPaymentService');
+const { alertOverdueResponses } = require('./controllers/disputeController');
 const { generalLimiter } = require('./middleware/rateLimiter');
 
 // --- Initialisation ---
 
-// Charger les variables d'environnement
-dotenv.config();
+// Variables d'environnement : chargees tout en haut du fichier
 
 // Valider les variables d'environnement AVANT de continuer
 const { validateEnv, checkProductionKeys } = require('./config/validateEnv');
@@ -403,6 +408,10 @@ io.use(async (socket, next) => {
         if (!user) {
             return next(new Error('Utilisateur non trouvé'));
         }
+        // Mot de passe change depuis l'emission du jeton
+        if (user.passwordChangedAt && decoded.iat * 1000 < user.passwordChangedAt.getTime()) {
+            return next(new Error('Mot de passe changé'));
+        }
 
         socket.userId = user._id.toString();
         socket.userRole = user.role;
@@ -505,12 +514,15 @@ io.on('connection', (socket) => {
         }
     });
 
-    // Indicateur de frappe
+    // Indicateur de frappe : seulement depuis une conversation rejointe
+    // (verifiee a chat:join), avec la reservation pour que l'app l'affiche
     socket.on('chat:typing', (data) => {
-        const { reservationId, isTyping } = data;
-        if (reservationId && isValidObjectId(reservationId)) {
-            socket.to(`reservation:${reservationId}`).emit('chat:typing', {
+        const { reservationId, isTyping } = data || {};
+        const room = `reservation:${reservationId}`;
+        if (reservationId && isValidObjectId(reservationId) && socket.rooms.has(room)) {
+            socket.to(room).emit('chat:typing', {
                 userId: socket.userId,
+                reservationId,
                 isTyping: !!isTyping,
             });
         }
@@ -519,6 +531,7 @@ io.on('connection', (socket) => {
 
 // Exporter io pour l'utiliser dans d'autres modules
 app.set('io', io);
+require('./services/realtime').setIO(io);
 
 // --- Tâches cron ---
 
@@ -549,6 +562,32 @@ cron.schedule('*/5 * * * *', async () => {
 });
 
 console.log('📅 Tâche cron de vérification des jobs expirés programmée (toutes les 5 minutes)');
+
+// Paiements debites sans reservation (app fermee ou reseau coupe juste apres
+// le paiement) : rembourses toutes les 10 minutes
+// Litiges sans reponse dans le delai : les admins sont prevenus pour trancher
+cron.schedule('*/30 * * * *', async () => {
+    try {
+        await alertOverdueResponses();
+    } catch (error) {
+        console.error('❌ Erreur lors de la vérification des délais de litige:', error.message);
+    }
+}, {
+    timezone: 'America/Montreal'
+});
+
+cron.schedule('*/10 * * * *', async () => {
+    try {
+        const { refunded, errors } = await refundOrphanPayments();
+        if (refunded.length || errors) {
+            console.log(`💸 Paiements sans réservation: ${refunded.length} remboursé(s), ${errors} erreur(s)`);
+        }
+    } catch (error) {
+        console.error('❌ Erreur lors du remboursement des paiements sans réservation:', error.message);
+    }
+}, {
+    timezone: 'America/Montreal'
+});
 
 // Démarrer le serveur
 const PORT = process.env.PORT || 3000;

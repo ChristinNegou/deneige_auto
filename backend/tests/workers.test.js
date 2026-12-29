@@ -391,6 +391,16 @@ describe('Worker Routes', () => {
       expect(res.status).toBe(400);
       expect(res.body.success).toBe(false);
     });
+
+    it('refuses invalid coordinates without crashing', async () => {
+      for (const body of [{ latitude: 'abc', longitude: -73.5 }, { latitude: 95, longitude: -73.5 }]) {
+        const res = await request(app)
+          .put('/api/workers/location')
+          .set('Authorization', `Bearer ${workerToken}`)
+          .send(body);
+        expect(res.status).toBe(400);
+      }
+    });
   });
 
   describe('Assignment rules', () => {
@@ -555,6 +565,81 @@ describe('Worker Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.map((r) => String(r._id))).toEqual([String(cancelled._id), String(old._id)]);
       expect(res.body.data[0].vehicle.make).toBe('Toyota');
+      // Travail fini : ni telephone du client ni plaque
+      expect(res.body.data[0].vehicle.licensePlate).toBeUndefined();
+      expect(res.body.data[0].userId.phoneNumber).toBeUndefined();
+    });
+
+    it('deducts a share taken back after a dispute and counts cancellation compensations', async () => {
+      const client = await createTestUser({ email: 'net-client@example.com' });
+      const vehicle = await createTestVehicle(client._id);
+      // Part 30 $, 12 $ repris apres un litige perdu
+      await createTestReservation(client._id, vehicle._id, {
+        status: 'completed', paymentStatus: 'partially_refunded', workerId: testWorker._id,
+        totalPrice: 40, completedAt: new Date(), payout: { status: 'reversed', workerAmount: 30, reversedAmount: 12, stripeTransferId: 'tr_1' },
+      });
+      // Annule en route : 50 % de sa part, 40 $ x 75 % x 50 % = 15 $
+      await createTestReservation(client._id, vehicle._id, {
+        status: 'cancelled', paymentStatus: 'partially_refunded', workerId: testWorker._id,
+        totalPrice: 40, cancelledAt: new Date(),
+        cancellationFee: { amount: 20, percentage: 50, charged: true },
+        payout: { status: 'paid', workerAmount: 15 },
+      });
+      // Annule sans frais : rien
+      await createTestReservation(client._id, vehicle._id, {
+        status: 'cancelled', workerId: testWorker._id, totalPrice: 40, cancelledAt: new Date(),
+        cancellationFee: { amount: 0, percentage: 0, charged: false },
+      });
+
+      const res = await request(app)
+        .get('/api/workers/stats')
+        .set('Authorization', `Bearer ${workerToken}`);
+      expect(res.body.data.today).toMatchObject({ completed: 1, earnings: 33 });
+
+      const earnings = await request(app)
+        .get('/api/workers/earnings?period=week')
+        .set('Authorization', `Bearer ${workerToken}`);
+      expect(earnings.body.data.summary).toMatchObject({ totalJobs: 1, totalEarnings: 33, avgJobPrice: 18 });
+    });
+  });
+
+  describe('identity verification renewal', () => {
+    const OLD_ENV = process.env.IDENTITY_VERIFICATION_ENABLED;
+    afterEach(() => { process.env.IDENTITY_VERIFICATION_ENABLED = OLD_ENV; });
+
+    it('shows an expired verification as expired, with every attempt available again', async () => {
+      const User = require('../models/User');
+      await User.findByIdAndUpdate(testWorker._id, {
+        'workerProfile.identityVerification': {
+          status: 'approved', attemptsCount: 3, verifiedAt: new Date(Date.now() - 400 * 86400000),
+          expiresAt: new Date(Date.now() - 86400000),
+        },
+      });
+
+      const res = await request(app)
+        .get('/api/workers/verification/status')
+        .set('Authorization', `Bearer ${workerToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ status: 'expired', canResubmit: true, attemptsRemaining: 3 });
+
+      // Toujours bloque pour travailler tant qu'il n'a pas renouvele
+      process.env.IDENTITY_VERIFICATION_ENABLED = 'true';
+      const online = await request(app)
+        .patch('/api/workers/availability')
+        .set('Authorization', `Bearer ${workerToken}`)
+        .send({ isAvailable: true });
+      expect(online.status).toBe(403);
+    });
+
+    it('keeps a valid verification as approved', async () => {
+      const User = require('../models/User');
+      await User.findByIdAndUpdate(testWorker._id, {
+        'workerProfile.identityVerification': { status: 'approved', expiresAt: new Date(Date.now() + 86400000) },
+      });
+      const res = await request(app)
+        .get('/api/workers/verification/status')
+        .set('Authorization', `Bearer ${workerToken}`);
+      expect(res.body.data).toMatchObject({ status: 'approved', canResubmit: false });
     });
   });
 });

@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../legal/presentation/pages/legal_page.dart';
 import '../../domain/entities/user.dart';
+import '../widgets/auth_gradient_header.dart';
 
 /// Age minimum pour ouvrir un compte (le serveur applique la meme regle).
 const int kMinRegistrationAge = 18;
@@ -274,50 +276,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
-      child: Scaffold(
-        backgroundColor: AppTheme.background,
-        appBar: AppBar(
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        // Icones claires sur l'en-tete en degrade
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
           backgroundColor: AppTheme.background,
-          surfaceTintColor: Colors.transparent,
-          leading: IconButton(
-            onPressed: _back,
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: Text(l10n.register_accountLabel(roleTitle),
-              style: AppTheme.labelMedium),
-          centerTitle: true,
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 20),
-              child: Center(
-                child: Text(
-                  l10n.registerFlow_step(_step.index + 1, _Step.values.length),
-                  style: AppTheme.labelMedium,
-                ),
-              ),
-            ),
-          ],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(3),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: progress),
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOutCubic,
-              builder: (_, value, __) => LinearProgressIndicator(
-                value: value,
-                minHeight: 3,
-                backgroundColor: AppTheme.border,
-                color: AppTheme.primary,
-              ),
-            ),
-          ),
-        ),
-        body: SafeArea(
-          child: Column(
+          body: Column(
             children: [
+              _buildHeader(l10n, roleTitle, progress),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: KeyedSubtree(
@@ -327,9 +296,92 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
               ),
-              _buildBottom(l10n),
+              SafeArea(top: false, child: _buildBottom(l10n)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Couleurs et illustration du role : sarcelle et maison pour un client,
+  /// orange et ouvrier pour un deneigeur.
+  bool get _isClient => widget.role == UserRole.client;
+
+  /// Question de l'etape, son aide et son illustration (dans l'en-tete).
+  (String, String, String) _heading(AppLocalizations l10n) => switch (_step) {
+        _Step.name => (
+            l10n.registerFlow_nameTitle,
+            _isClient
+                ? l10n.registerFlow_nameHelpClient
+                : l10n.registerFlow_nameHelpWorker,
+            PromoImages.idCard,
+          ),
+        _Step.birthDate => (
+            l10n.registerFlow_birthTitle,
+            l10n.registerFlow_birthHelp(kMinRegistrationAge),
+            PromoImages.birthdayCake,
+          ),
+        _Step.email => (
+            l10n.registerFlow_emailTitle,
+            l10n.registerFlow_emailHelp,
+            PromoImages.envelope,
+          ),
+        _Step.phone => (
+            l10n.registerFlow_phoneTitle,
+            l10n.registerFlow_phoneHelp,
+            PromoImages.mobilePhone,
+          ),
+        _Step.password => (
+            l10n.registerFlow_passwordTitle,
+            l10n.register_passwordMinChars,
+            PromoImages.key,
+          ),
+        _Step.review => (
+            l10n.registerFlow_reviewTitle,
+            l10n.registerFlow_reviewHelp,
+            PromoImages.checkMark,
+          ),
+      };
+
+  Widget _buildHeader(
+      AppLocalizations l10n, String roleTitle, double progress) {
+    const onColor = PromoGradients.onGradient;
+    final (title, help, image) = _heading(l10n);
+    return AuthGradientHeader(
+      colors: _isClient ? PromoGradients.teal : PromoGradients.ember,
+      onBack: _back,
+      barLabel: l10n.register_accountLabel(roleTitle),
+      barTrailing: Text(
+        l10n.registerFlow_step(_step.index + 1, _Step.values.length),
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: onColor.withValues(alpha: 0.85),
+        ),
+      ),
+      bottom: ClipRRect(
+        borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: progress),
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+          builder: (_, value, __) => LinearProgressIndicator(
+            value: value,
+            minHeight: 5,
+            backgroundColor: onColor.withValues(alpha: 0.25),
+            color: onColor,
+          ),
+        ),
+      ),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        child: AuthHeaderHeading(
+          key: ValueKey(_step),
+          title: title,
+          subtitle: help,
+          image: image,
+          imageSize: 72,
         ),
       ),
     );
@@ -339,10 +391,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     switch (_step) {
       case _Step.name:
         return _StepLayout(
-          title: l10n.registerFlow_nameTitle,
-          help: widget.role == UserRole.client
-              ? l10n.registerFlow_nameHelpClient
-              : l10n.registerFlow_nameHelpWorker,
           error: _error,
           children: [
             _field(
@@ -368,8 +416,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         );
       case _Step.birthDate:
         return _StepLayout(
-          title: l10n.registerFlow_birthTitle,
-          help: l10n.registerFlow_birthHelp(kMinRegistrationAge),
           error: _error,
           children: [
             _field(
@@ -384,8 +430,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         );
       case _Step.email:
         return _StepLayout(
-          title: l10n.registerFlow_emailTitle,
-          help: l10n.registerFlow_emailHelp,
           error: _error,
           children: [
             _field(
@@ -399,8 +443,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         );
       case _Step.phone:
         return _StepLayout(
-          title: l10n.registerFlow_phoneTitle,
-          help: l10n.registerFlow_phoneHelp,
           error: _error,
           children: [
             _field(
@@ -414,8 +456,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         );
       case _Step.password:
         return _StepLayout(
-          title: l10n.registerFlow_passwordTitle,
-          help: l10n.register_passwordMinChars,
           error: _error,
           children: [
             _field(
@@ -447,8 +487,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final birth = parseBirthDate(_birthDateController.text);
     final localeName = Localizations.localeOf(context).toString();
     return _StepLayout(
-      title: l10n.registerFlow_reviewTitle,
-      help: l10n.registerFlow_reviewHelp,
       error: _error,
       children: [
         Container(
@@ -579,16 +617,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 }
 
-/// Une question : titre, aide, champs, puis l'erreur eventuelle.
+/// Les champs d'une question (titre et aide sont dans l'en-tete), puis
+/// l'erreur eventuelle.
 class _StepLayout extends StatelessWidget {
-  final String title;
-  final String help;
   final String? error;
   final List<Widget> children;
 
   const _StepLayout({
-    required this.title,
-    required this.help,
     required this.error,
     required this.children,
   });
@@ -598,11 +633,6 @@ class _StepLayout extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(title, style: AppTheme.headlineLarge),
-        const SizedBox(height: 8),
-        Text(help,
-            style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary)),
-        const SizedBox(height: 28),
         ...children,
         if (error != null) ...[
           const SizedBox(height: 12),

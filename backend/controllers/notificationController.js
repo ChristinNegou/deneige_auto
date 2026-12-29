@@ -9,14 +9,20 @@ exports.registerFcmToken = async (req, res) => {
     try {
         const { fcmToken } = req.body;
 
-        if (!fcmToken) {
+        if (!fcmToken || typeof fcmToken !== 'string') {
             return res.status(400).json({
                 success: false,
                 message: 'Le token FCM est requis',
             });
         }
 
-        // Mettre à jour le token FCM de l'utilisateur
+        // Un telephone = un compte : le compte precedent sur ce telephone
+        // (deconnexion sans reseau, session expiree) ne recoit plus ses
+        // notifications ici
+        await User.updateMany(
+            { fcmToken, _id: { $ne: req.user.id } },
+            { $set: { fcmToken: null } },
+        );
         await User.findByIdAndUpdate(req.user.id, { fcmToken });
 
         res.json({

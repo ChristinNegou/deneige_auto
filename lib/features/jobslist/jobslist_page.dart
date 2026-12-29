@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/theme/app_theme.dart';
@@ -8,6 +7,8 @@ import '../../l10n/app_localizations.dart';
 import '../snow_worker/presentation/bloc/worker_jobs_bloc.dart';
 import '../snow_worker/domain/entities/worker_job.dart';
 import '../../core/utils/money.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class JobsListPage extends StatelessWidget {
   const JobsListPage({super.key});
@@ -49,15 +50,14 @@ class _JobsListViewState extends State<JobsListView>
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(AppTheme.systemOverlayStyle);
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: _buildHeader(context, l10n),
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(context, l10n),
             _buildTabBar(l10n),
             Expanded(
               child: TabBarView(
@@ -74,32 +74,23 @@ class _JobsListViewState extends State<JobsListView>
     );
   }
 
-  Widget _buildHeader(BuildContext context, AppLocalizations l10n) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 16),
-          Text(
-            l10n.worker_jobs,
-            style: AppTheme.headlineMedium,
-          ),
-          const Spacer(),
-          IconButton(
-            onPressed: () {
-              context.read<WorkerJobsBloc>()
-                ..add(const LoadMyJobs())
-                ..add(const LoadAvailableJobs(
-                    latitude: 45.5017, longitude: -73.5673, radiusKm: 50));
-            },
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+  PreferredSizeWidget _buildHeader(
+      BuildContext context, AppLocalizations l10n) {
+    return GradientAppBar(
+      title: l10n.worker_jobs,
+      image: PromoImages.compass,
+      colors: PromoGradients.ember,
+      actions: [
+        IconButton(
+          onPressed: () {
+            context.read<WorkerJobsBloc>()
+              ..add(const LoadMyJobs())
+              ..add(const LoadAvailableJobs(
+                  latitude: 45.5017, longitude: -73.5673, radiusKm: 50));
+          },
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
     );
   }
 

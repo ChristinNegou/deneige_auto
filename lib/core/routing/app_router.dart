@@ -12,7 +12,6 @@ import '../../features/profile/presentation/pages/profile_page.dart';
 import '../../features/payment/presentation/screens/payments_list_screen.dart';
 import '../../features/payment/presentation/screens/add_payment_method_screen.dart';
 import '../../features/payment/presentation/bloc/payment_methods_bloc.dart';
-import '../../features/reservation/presentation/bloc/new_reservation_bloc.dart';
 import '../../features/reservation/presentation/pages/reservation_details_page.dart';
 import '../../features/reservation/presentation/pages/edit_reservation_page.dart';
 import '../../features/reservation/presentation/pages/reservations_page.dart';
@@ -134,11 +133,12 @@ class AppRouter {
         );
 
       case AppRoutes.newReservation:
+        // Argument facultatif : reservation a reprendre
+        final reuseFrom = settings.arguments is Reservation
+            ? settings.arguments as Reservation
+            : null;
         return MaterialPageRoute(
-          builder: (_) => BlocProvider(
-            create: (context) => sl<NewReservationBloc>(),
-            child: const NewReservationScreen(),
-          ),
+          builder: (_) => NewReservationScreen(reuseFrom: reuseFrom),
           settings: settings,
         );
 

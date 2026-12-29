@@ -153,6 +153,9 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
   // Timers pour la suppression automatique différée
   final Map<String, Timer> _autoDeleteTimers = {};
 
+  /// Notifications envoyees en direct par le serveur (Socket.IO).
+  StreamSubscription<Map<String, dynamic>>? _liveSubscription;
+
   NotificationBloc({
     required this.getNotifications,
     required this.getUnreadCount,
@@ -160,6 +163,7 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
     required this.markAllAsRead,
     required this.deleteNotification,
     required this.clearAllNotifications,
+    Stream<Map<String, dynamic>>? liveNotifications,
   }) : super(const NotificationState()) {
     on<LoadNotifications>(_onLoadNotifications);
     on<RefreshNotifications>(_onRefreshNotifications);
@@ -169,6 +173,11 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
     on<ClearAllNotifications>(_onClearAllNotifications);
     on<ClearReadNotifications>(_onClearReadNotifications);
     on<UpdateAutoDeleteSetting>(_onUpdateAutoDeleteSetting);
+
+    // Nouvelle notification (litige, message...) : liste et compteur a jour
+    // tout de suite, sans attendre que l'utilisateur rafraichisse.
+    _liveSubscription =
+        liveNotifications?.listen((_) => add(RefreshNotifications()));
   }
 
   @override
@@ -178,6 +187,7 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
       timer.cancel();
     }
     _autoDeleteTimers.clear();
+    _liveSubscription?.cancel();
     return super.close();
   }
 

@@ -10,6 +10,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../core/utils/money.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
@@ -78,6 +79,7 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
   void dispose() {
     _refreshTimer?.cancel();
     _pulseController.dispose();
+    _verificationBloc.close();
     super.dispose();
   }
 
@@ -286,13 +288,28 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
           longitude: lng,
         ));
     context.read<WorkerStatsBloc>().add(const RefreshStats());
+    _refreshVerificationStatus();
+  }
+
+  /// Une decision de l'admin (approbation, refus) doit apparaitre sans
+  /// relancer l'app : le statut est recharge avec les travaux, tant qu'il
+  /// n'est pas approuve.
+  void _refreshVerificationStatus() {
+    final state = _verificationBloc.state;
+    if (state is VerificationStatusLoaded &&
+        state.status.status.name == 'approved') {
+      return;
+    }
+    _verificationBloc.add(const LoadVerificationStatus(silent: true));
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
 
+    // L'en-tete en degrade passe sous la barre d'etat
     return SafeArea(
+      top: false,
       child: BlocListener<WorkerAvailabilityBloc, WorkerAvailabilityState>(
         listener: (context, state) {
           // En ligne / hors ligne : recharger les travaux pour refleter le statut
@@ -370,8 +387,14 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
 
   Widget _buildHeader(String userName) {
     final l10n = AppLocalizations.of(context)!;
+    const onColor = PromoGradients.onGradient;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      padding: EdgeInsets.fromLTRB(
+          20, MediaQuery.of(context).padding.top + 14, 20, 22),
+      decoration: BoxDecoration(
+        gradient: PromoGradients.linear(PromoGradients.ember),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
       child: Row(
         children: [
           // Avatar avec photo de profil
@@ -386,8 +409,9 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: AppTheme.primary,
+                  color: onColor.withValues(alpha: 0.22),
                   shape: BoxShape.circle,
+                  border: Border.all(color: onColor, width: 2),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(24),
@@ -443,7 +467,7 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
               children: [
                 Text(
                   l10n.worker_greetingName(userName.split(' ').first),
-                  style: AppTheme.headlineMedium,
+                  style: AppTheme.headlineMedium.copyWith(color: onColor),
                 ),
               ],
             ),
@@ -460,13 +484,12 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: AppTheme.surface,
+                color: onColor.withValues(alpha: 0.18),
                 shape: BoxShape.circle,
-                border: Border.all(color: AppTheme.border),
               ),
-              child: Icon(
+              child: const Icon(
                 Icons.notifications_none_rounded,
-                color: AppTheme.textPrimary,
+                color: onColor,
                 size: 22,
               ),
             ),
@@ -483,9 +506,8 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: AppTheme.surface,
+              color: PromoGradients.onGradient.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(AppTheme.radiusFull),
-              border: Border.all(color: AppTheme.border),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -493,15 +515,15 @@ class _WorkerHomeTabState extends State<WorkerHomeTab>
                 Icon(
                   _getWeatherIcon(state.weather!.condition),
                   size: 18,
-                  color: AppTheme.primary2,
+                  color: PromoGradients.onGradient,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   '${state.weather!.temperature.round()}°',
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    color: PromoGradients.onGradient,
                   ),
                 ),
               ],

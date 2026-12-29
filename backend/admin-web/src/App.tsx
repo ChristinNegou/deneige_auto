@@ -4,6 +4,7 @@ import { useAuth } from './lib/auth';
 import { DashboardPage } from './pages/DashboardPage';
 import { DisputeDetailPage } from './pages/DisputeDetailPage';
 import { DisputesPage } from './pages/DisputesPage';
+import { DisputeGroupPage } from './pages/DisputeGroupPage';
 import { FinancePage } from './pages/FinancePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotificationsPage } from './pages/NotificationsPage';
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="reservations" element={<ReservationsPage />} />
         <Route path="reservations/:id" element={<ReservationDetailPage />} />
         <Route path="disputes" element={<DisputesPage />} />
+        <Route path="disputes/reservation/:reservationId" element={<DisputeGroupPage />} />
         <Route path="disputes/:id" element={<DisputeDetailPage />} />
         <Route path="verifications" element={<VerificationsPage />} />
         <Route path="verifications/:id" element={<VerificationDetailPage />} />

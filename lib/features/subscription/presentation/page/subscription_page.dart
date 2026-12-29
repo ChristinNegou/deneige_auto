@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../../l10n/app_localizations.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class SubscriptionPage extends StatelessWidget {
   const SubscriptionPage({super.key});
@@ -8,8 +10,10 @@ class SubscriptionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(AppLocalizations.of(context)!.subscription_title),
+      appBar: GradientAppBar(
+        title: AppLocalizations.of(context)!.subscription_title,
+        image: PromoImages.gemStone,
+        colors: PromoGradients.violet,
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),

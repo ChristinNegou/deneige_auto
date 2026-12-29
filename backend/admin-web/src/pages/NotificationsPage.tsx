@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import type { FcmStatus } from '../types';
 
 const AUDIENCES: Record<string, string> = {
-  '': 'Tous les utilisateurs',
+  '': 'Tous les clients et déneigeurs',
   client: 'Clients seulement',
   snowWorker: 'Déneigeurs seulement',
 };
@@ -21,7 +21,12 @@ function BroadcastCard({ stats }: { stats?: FcmStatus['stats'] }) {
   const [priority, setPriority] = useState('normal');
   const [confirming, setConfirming] = useState(false);
 
-  const audienceSize = !stats ? null : targetRole ? stats.byRole[targetRole]?.total ?? 0 : stats.total;
+  // Les admins ne recoivent pas les annonces
+  const audienceSize = !stats
+    ? null
+    : targetRole
+      ? stats.byRole[targetRole]?.total ?? 0
+      : (stats.byRole.client?.total ?? 0) + (stats.byRole.snowWorker?.total ?? 0);
 
   const send = useMutation({
     mutationFn: () =>

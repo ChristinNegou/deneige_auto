@@ -7,6 +7,8 @@ import '../../../../core/widgets/app_illustration.dart';
 import '../../../../../l10n/app_localizations.dart';
 import '../../domain/entities/chat_message.dart';
 import '../bloc/chat_bloc.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class ChatScreen extends StatefulWidget {
   final String reservationId;
@@ -107,18 +109,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   PreferredSizeWidget _buildAppBar() {
-    return AppBar(
-      backgroundColor: AppTheme.surface,
-      elevation: 1,
-      leading: IconButton(
-        icon: Icon(Icons.arrow_back, color: AppTheme.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: Row(
+    return GradientAppBar(
+      titleWidget: Row(
         children: [
           CircleAvatar(
             radius: 18,
-            backgroundColor: AppTheme.primary.withValues(alpha: 0.2),
+            backgroundColor: PromoGradients.onGradient.withValues(alpha: 0.22),
             backgroundImage: widget.otherUserPhoto != null
                 ? NetworkImage(widget.otherUserPhoto!)
                 : null,
@@ -128,7 +124,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ? widget.otherUserName[0].toUpperCase()
                         : '?',
                     style: TextStyle(
-                      color: AppTheme.primary,
+                      color: PromoGradients.onGradient,
                       fontWeight: FontWeight.bold,
                     ),
                   )
@@ -142,7 +138,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 Text(
                   widget.otherUserName,
                   style: TextStyle(
-                    color: AppTheme.textPrimary,
+                    color: PromoGradients.onGradient,
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
@@ -153,7 +149,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       return Text(
                         AppLocalizations.of(context)!.chat_typing,
                         style: TextStyle(
-                          color: AppTheme.primary,
+                          color:
+                              PromoGradients.onGradient.withValues(alpha: 0.85),
                           fontSize: 12,
                         ),
                       );
@@ -165,6 +162,11 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
         ],
+      ),
+      colors: PromoGradients.teal,
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back),
+        onPressed: () => Navigator.pop(context),
       ),
     );
   }

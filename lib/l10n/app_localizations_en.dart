@@ -75,6 +75,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get common_earlier => 'Earlier';
 
   @override
+  String get common_last7Days => 'Last 7 days';
+
+  @override
   String get common_details => 'Details';
 
   @override
@@ -429,6 +432,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifications_settings => 'Notification settings';
 
   @override
+  String get notifications_filterAll => 'All';
+
+  @override
+  String get notifications_filterUnread => 'Unread';
+
+  @override
+  String get notifications_catReservations => 'Bookings';
+
+  @override
+  String get notifications_catPayments => 'Payments';
+
+  @override
+  String get notifications_catMessages => 'Messages';
+
+  @override
+  String get notifications_catOther => 'Other';
+
+  @override
+  String get notifications_emptyFilter => 'Nothing in this category yet';
+
+  @override
   String get reservation_myReservations => 'My reservations';
 
   @override
@@ -607,6 +631,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String cancel_refundNone(String amount) {
     return 'The work has started: the $amount paid is not refunded.';
   }
+
+  @override
+  String get cancel_workerLate =>
+      'The snow worker did not arrive before the deadline: no fee is kept.';
 
   @override
   String get cancel_notPaid => 'Nothing was charged for this reservation.';
@@ -1256,6 +1284,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get worker_waze => 'Waze';
 
   @override
+  String get worker_directions => 'Directions';
+
+  @override
+  String get worker_directionsOpenWith => 'Open with';
+
+  @override
+  String get worker_directionsUnavailable => 'No maps app found on this phone.';
+
+  @override
+  String get worker_appleMaps => 'Apple Maps';
+
+  @override
+  String get worker_chatAcceptFirst =>
+      'Accept this job first to message the client.';
+
+  @override
   String get worker_service => 'Service';
 
   @override
@@ -1521,12 +1565,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dispute_describeRequired => 'Please describe the problem';
 
   @override
-  String get dispute_amountExceedsPaid => 'Amount cannot exceed the paid price';
-
-  @override
-  String get dispute_amountMustBePositive => 'Amount must be positive';
-
-  @override
   String get dispute_respondTitle => 'Respond to dispute';
 
   @override
@@ -1674,7 +1712,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String clientHome_tipSent(String amount, String name) {
-    return 'Tip of $amount\$ sent to $name';
+    return 'Tip of $amount sent to $name';
   }
 
   @override
@@ -1739,6 +1777,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clientHome_heroCta => 'Book snow removal';
 
   @override
+  String get clientHome_promo1Subtitle =>
+      'A snow remover near you takes care of it.';
+
+  @override
+  String get clientHome_promo2Title => 'Ready 30 min before you leave.';
+
+  @override
+  String get clientHome_promo2Subtitle => 'Book up to 31 days ahead.';
+
+  @override
+  String get clientHome_promo3Title => 'Secure card payment.';
+
+  @override
+  String get clientHome_promo3Subtitle => 'Refunded if it isn\'t done in time.';
+
+  @override
+  String get clientHome_promoCta => 'Book now';
+
+  @override
+  String get clientHome_promo4Title => 'Verified snow removers.';
+
+  @override
+  String get clientHome_promo4Subtitle => 'ID checked and rated by clients.';
+
+  @override
   String get clientHome_shortcuts => 'Shortcuts';
 
   @override
@@ -1771,9 +1834,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dispute_chooseFromGallery => 'Choose from gallery';
 
   @override
-  String get dispute_claimedAmountOptional => 'Claimed amount (optional)';
-
-  @override
   String get dispute_photosEvidence => 'Photos (evidence)';
 
   @override
@@ -1787,9 +1847,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get dispute_descriptionTooShort =>
       'Description too short (minimum 20 characters)';
-
-  @override
-  String get dispute_invalidAmount => 'Invalid amount';
 
   @override
   String get dispute_submit => 'Submit dispute';
@@ -2328,6 +2385,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get support_subjectOther => 'Other';
 
   @override
+  String get support_myRequests => 'My requests';
+
+  @override
+  String get support_myRequestsEmpty =>
+      'You haven\'t sent any request to support yet.';
+
+  @override
+  String get support_teamReply => 'Support reply';
+
+  @override
   String get support_statusPending => 'Pending';
 
   @override
@@ -2408,7 +2475,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faq_a8 =>
-      'Yes. The refund depends on how far the work has progressed:\n• Before the snow remover is on the way: full refund\n• Snow remover on the way: 50% refund\n• Work started: no refund';
+      'Yes. The refund depends on how far the work has progressed:\n• Before the snow remover is on the way: full refund\n• Snow remover on the way: 50% refund\n• Work started: no refund\n• Snow remover not there by the deadline (work not started): full refund';
 
   @override
   String get faq_q9 => 'How do I know when the snow worker arrives?';
@@ -2464,7 +2531,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faq_a16 =>
-      'To create a dispute:\n1. Go to Profile > My disputes > Create a dispute\n2. Select the reservation in question\n3. Choose the type of problem (incomplete work, insufficient quality, damage, etc.)\n4. Describe the situation in detail\n5. Add photos as evidence\n6. Indicate the amount claimed if applicable\n7. Submit your dispute';
+      'To create a dispute:\n1. Go to Profile > My disputes > Create a dispute\n2. Select the reservation in question\n3. Choose the type of problem (incomplete work, insufficient quality, damage, etc.)\n4. Describe the situation in detail\n5. Add photos as evidence\n6. Submit your dispute';
 
   @override
   String get faq_q17 => 'What types of disputes can I report?';
@@ -2513,7 +2580,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get faq_a23 =>
-      'If the dispute is resolved in your favor, the refund is automatically processed to your original payment method. The timeframe is generally 3-5 business days depending on your bank.';
+      'If the dispute is resolved in your favor, the refund is automatically processed to your original payment method. The timeframe is generally 5 to 10 business days depending on your bank.';
 
   @override
   String get faq_q24 => 'How do I change my personal information?';
@@ -2611,7 +2678,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wfaq_a10 =>
-      'Use the built-in messaging to contact the client. If the vehicle is not found after 15 minutes and the client doesn\'t respond, you can report the issue and cancel the job without penalty.';
+      'Use the built-in messaging to contact the client. If the vehicle still can\'t be found and the client doesn\'t answer, cancel with the reason “Vehicle not found” (available 15 minutes after you left): no penalty, you receive your compensation and a dispute is opened for review. The client can contest it.';
 
   @override
   String get wfaq_q11 => 'How do I report a problem with a job?';
@@ -2702,7 +2769,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wfaq_a23 =>
-      'If you disagree with a dispute decision, you can appeal within 7 days. Provide additional evidence (photos, messages, etc.) to support your contestation.';
+      'If you disagree with a dispute decision, you can appeal within 72 hours of the decision. Provide additional evidence (photos, messages, etc.) to support your contestation.';
 
   @override
   String get wfaq_q24 => 'How do I report a problematic client?';
@@ -2986,7 +3053,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String resDetail_tipSent(String amount) {
-    return 'Thank you! Tip of $amount\$ sent';
+    return 'Thank you! Tip of $amount sent';
   }
 
   @override
@@ -3017,6 +3084,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activities_total => 'Total';
+
+  @override
+  String get activities_allVehicles => 'All vehicles';
 
   @override
   String get reservationSuccess_title => 'Reservation confirmed';
@@ -3069,7 +3139,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get payment_creationFailedHelp =>
-      'If you were charged and not refunded, contact support and we will sort it out.';
+      'Your payment is not lost: try again without paying twice. If the reservation cannot be saved, you are fully refunded automatically within the hour (5 to 10 business days to see it on your card).';
+
+  @override
+  String get payment_retryCreation => 'Try again without paying';
 
   @override
   String get payment_contactSupport => 'Contact support';
@@ -3758,6 +3831,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get worker_cancelReasonEquipmentFailureDesc =>
       'My snow removal equipment has failed';
+
+  @override
+  String get worker_cancelReasonVehicleNotFound => 'Vehicle not found';
+
+  @override
+  String get worker_cancelReasonVehicleNotFoundDesc =>
+      'I\'m on site, the vehicle isn\'t there and the client doesn\'t answer';
+
+  @override
+  String get worker_cancelVehicleNotFoundInfo =>
+      'No penalty: the client pays the cancellation fee and you receive your compensation. Available 15 minutes after you left. A dispute is opened for review and the client can contest it.';
 
   @override
   String get worker_cancelReasonFamilyEmergency => 'Family emergency';
@@ -4809,7 +4893,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workerFaq_a10 =>
-      'Use the built-in messaging to contact the client. If the vehicle is not found after 15 minutes and the client doesn\'t respond, you can report the issue and cancel the job without penalty.';
+      'Use the built-in messaging to contact the client. If the vehicle still can\'t be found and the client doesn\'t answer, cancel with the reason “Vehicle not found” (available 15 minutes after you left): no penalty, you receive your compensation and a dispute is opened for review. The client can contest it.';
 
   @override
   String get workerFaq_q11 => 'How do I report a problem with a job?';
@@ -4901,7 +4985,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workerFaq_a23 =>
-      'If you disagree with the decision on a dispute, you can appeal within 7 days. Provide additional evidence (photos, messages, etc.) to support your case.';
+      'If you disagree with the decision on a dispute, you can appeal within 72 hours of the decision. Provide additional evidence (photos, messages, etc.) to support your case.';
 
   @override
   String get workerFaq_q24 => 'How do I report a problematic client?';
@@ -5200,6 +5284,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paymentsW_reversed => 'Reversed';
 
   @override
+  String get paymentsW_upcoming => 'Upcoming payouts';
+
+  @override
+  String get paymentsW_upcomingJob => 'Snow removal';
+
+  @override
+  String get paymentsW_upcomingCompensation => 'Cancellation compensation';
+
+  @override
+  String get paymentsW_waitingAccount => 'Paid once your payments are set up';
+
+  @override
+  String get paymentsW_waitingHeld => 'On hold during a client dispute';
+
+  @override
+  String get paymentsW_waitingPayout => 'Awaiting payout';
+
+  @override
   String get paymentsW_loadError =>
       'Couldn\'t load your payments. Check your connection and try again.';
 
@@ -5212,4 +5314,147 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminNotice_open => 'Open the admin website';
+
+  @override
+  String get rateTip_title => 'Service completed!';
+
+  @override
+  String rateTip_by(String name) {
+    return 'by $name';
+  }
+
+  @override
+  String get rateTip_yourWorker => 'your snow worker';
+
+  @override
+  String get rateTip_howWasIt => 'How was the service?';
+
+  @override
+  String get rateTip_rating1 => 'Very dissatisfied';
+
+  @override
+  String get rateTip_rating2 => 'Dissatisfied';
+
+  @override
+  String get rateTip_rating3 => 'Okay';
+
+  @override
+  String get rateTip_rating4 => 'Satisfied';
+
+  @override
+  String get rateTip_rating5 => 'Excellent!';
+
+  @override
+  String get rateTip_addTip => 'Add a tip?';
+
+  @override
+  String get rateTip_allToWorker => '100% goes to the snow worker';
+
+  @override
+  String get rateTip_noTip => 'No';
+
+  @override
+  String get rateTip_customHint => 'Amount';
+
+  @override
+  String rateTip_invalidAmount(String min, String max) {
+    return 'The tip must be between $min and $max';
+  }
+
+  @override
+  String get rateTip_tip => 'Tip';
+
+  @override
+  String get rateTip_comment => 'Comment (optional)';
+
+  @override
+  String rateTip_sendWithTip(String amount) {
+    return 'Send with a $amount tip';
+  }
+
+  @override
+  String get rateTip_send => 'Send rating';
+
+  @override
+  String get rateTip_later => 'Later';
+
+  @override
+  String get rateTip_resultPhoto => 'Result photo';
+
+  @override
+  String get rateTip_collapse => 'Collapse';
+
+  @override
+  String get rateTip_expand => 'Expand';
+
+  @override
+  String get rateTip_photoUnavailable => 'Photo unavailable';
+
+  @override
+  String get rateTip_tapFullScreen => 'Tap to view full screen';
+
+  @override
+  String get rateTip_servicePrice => 'Service price';
+
+  @override
+  String get rateTip_viewDetails => 'View details';
+
+  @override
+  String tip_paidPending(String amount) {
+    return '$amount tip paid: it will reach the snow worker shortly.';
+  }
+
+  @override
+  String get edit_optionsLocked =>
+      'Options are part of the price you paid and can’t be changed. To add or remove one, cancel this reservation (free until a snow worker accepts it) and create a new one.';
+
+  @override
+  String get edit_sameCategoryVehicles =>
+      'Only your vehicles in the same category (same price) are listed.';
+
+  @override
+  String edit_addressTooFar(int distance, int max) {
+    return 'This address is $distance km from the original address (maximum $max km). For another area, cancel this reservation and create a new one.';
+  }
+
+  @override
+  String edit_addressLimit(int max) {
+    return 'You can move the service up to $max km from the original address.';
+  }
+
+  @override
+  String get disputeD_teamThread => 'Messages with the team';
+
+  @override
+  String get disputeD_teamThreadHint =>
+      'Only you and the Déneige Auto team can see these messages.';
+
+  @override
+  String get disputeD_fromTeam => 'Déneige Auto team';
+
+  @override
+  String get disputeD_fromMe => 'You';
+
+  @override
+  String get disputeD_writeToTeam => 'Write to the team…';
+
+  @override
+  String get disputeD_send => 'Send';
+
+  @override
+  String get disputeD_messageNotSent =>
+      'Your message could not be sent. Please try again.';
+
+  @override
+  String get reservation_bookAgain => 'Book again';
+
+  @override
+  String get reuse_title => 'Reuse a booking';
+
+  @override
+  String get reuse_subtitle => 'Vehicle, spot, address and options filled in';
+
+  @override
+  String get reuse_vehicleMissing =>
+      'The vehicle from this booking no longer exists. Choose another one.';
 }

@@ -21,9 +21,16 @@ const disputeSchema = new mongoose.Schema({
             'overcharge',        // Surfacturation
             'unprofessional',    // Comportement non professionnel
             'payment_issue',     // Problème de paiement
+            'vehicle_not_found', // Deneigeur sur place, vehicule introuvable (ouvert a l'annulation)
             'other'              // Autre
         ],
         required: [true, 'Le type de litige est requis'],
+    },
+
+    // Admins deja prevenus que le delai de reponse est passe
+    responseOverdueAlertedAt: {
+        type: Date,
+        default: null,
     },
 
     // Réservation concernée
@@ -182,7 +189,7 @@ const disputeSchema = new mongoose.Schema({
         },
         clientPenalty: {
             type: String,
-            enum: ['none', 'warning', 'suspension_7days', 'suspension_30days', 'permanent_ban'],
+            enum: ['none', 'warning', 'suspension_3days', 'suspension_7days', 'suspension_30days', 'permanent_ban'],
             default: 'none',
         },
         notes: String,
@@ -197,6 +204,13 @@ const disputeSchema = new mongoose.Schema({
         },
         refundProcessedAt: Date,
         stripeRefundId: String,
+        // Remboursement refuse par Stripe : un admin doit le refaire
+        refundError: String,
+        // Part du deneigeur reprise par cette decision (rendue s'il gagne en appel)
+        workerShareRecovered: {
+            type: Number,
+            default: 0,
+        },
     },
 
     // Appel
@@ -235,6 +249,35 @@ const disputeSchema = new mongoose.Schema({
         },
     }],
 
+    // Echanges entre l'equipe et les parties. Chaque partie a son propre fil
+    // (audience) : le client ne voit pas ce que l'equipe ecrit au deneigeur.
+    messages: [{
+        author: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+        },
+        authorRole: {
+            type: String,
+            enum: ['admin', 'client', 'worker'],
+            required: true,
+        },
+        audience: {
+            type: String,
+            enum: ['claimant', 'respondent'],
+            required: true,
+        },
+        text: {
+            type: String,
+            required: true,
+            trim: true,
+            maxlength: 2000,
+        },
+        createdAt: {
+            type: Date,
+            default: Date.now,
+        },
+    }],
+
     // Historique des actions
     history: [{
         action: {
@@ -250,7 +293,8 @@ const disputeSchema = new mongoose.Schema({
                 'appealed',
                 'appeal_resolved',
                 'escalated',
-                'refund_processed'
+                'refund_processed',
+                'message_sent'
             ],
         },
         details: String,

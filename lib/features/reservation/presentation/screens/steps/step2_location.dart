@@ -38,7 +38,10 @@ class _Step2LocationScreenState extends State<Step2LocationScreen>
       if (state.locationAddress != null) {
         _addressController.text = state.locationAddress!;
       }
-      if (!state.hasValidLocation && !state.isGettingLocation) {
+      // Une adresse reprise d'une reservation n'est pas remplacee par le GPS
+      if (!state.hasValidLocation &&
+          !state.isGettingLocation &&
+          state.locationAddress == null) {
         _bloc.add(GetCurrentLocation());
       }
     });

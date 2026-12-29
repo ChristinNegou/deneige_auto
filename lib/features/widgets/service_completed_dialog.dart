@@ -3,7 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../l10n/app_localizations.dart';
 import '../reservation/domain/entities/reservation.dart';
+import 'tip_picker.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class ServiceCompletedDialog extends StatefulWidget {
   final Reservation reservation;
@@ -45,15 +49,12 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
     with SingleTickerProviderStateMixin {
   int _rating = 0;
   double? _selectedTip;
+  bool _tipValid = true;
   final _commentController = TextEditingController();
-  final _customTipController = TextEditingController();
-  bool _showCustomTip = false;
   bool _showFullPhoto = false;
 
   late AnimationController _animationController;
   late Animation<double> _scaleAnimation;
-
-  final List<double> _tipOptions = [0, 2, 5, 10];
 
   @override
   void initState() {
@@ -76,12 +77,12 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
   void dispose() {
     _animationController.dispose();
     _commentController.dispose();
-    _customTipController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.92,
@@ -149,7 +150,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              'Service terminé!',
+                              l10n.rateTip_title,
                               style: TextStyle(
                                 color: AppTheme.success,
                                 fontSize: 24,
@@ -158,7 +159,8 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'par ${widget.reservation.workerName ?? "votre déneigeur"}',
+                              l10n.rateTip_by(widget.reservation.workerName ??
+                                  l10n.rateTip_yourWorker),
                               style: TextStyle(
                                 color: AppTheme.textSecondary,
                                 fontSize: 16,
@@ -188,7 +190,12 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
                     const SizedBox(height: 24),
 
                     // Tip section
-                    _buildTipSection(),
+                    TipPicker(
+                      onChanged: (amount, valid) => setState(() {
+                        _selectedTip = amount;
+                        _tipValid = valid;
+                      }),
+                    ),
 
                     const SizedBox(height: 24),
 
@@ -198,7 +205,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
                       maxLines: 3,
                       style: TextStyle(color: AppTheme.textPrimary),
                       decoration: InputDecoration(
-                        hintText: 'Commentaire (optionnel)',
+                        hintText: l10n.rateTip_comment,
                         hintStyle: TextStyle(color: AppTheme.textTertiary),
                         filled: true,
                         fillColor: AppTheme.surfaceContainer,
@@ -235,6 +242,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
   }
 
   Widget _buildPhotoSection() {
+    final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -243,7 +251,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
             Icon(Icons.photo_camera, color: AppTheme.textSecondary, size: 20),
             const SizedBox(width: 8),
             Text(
-              'Photo du résultat',
+              l10n.rateTip_resultPhoto,
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -263,7 +271,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
                 color: AppTheme.textSecondary,
               ),
               label: Text(
-                _showFullPhoto ? 'Réduire' : 'Agrandir',
+                _showFullPhoto ? l10n.rateTip_collapse : l10n.rateTip_expand,
                 style: TextStyle(color: AppTheme.textSecondary),
               ),
             ),
@@ -297,7 +305,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
                       Icon(Icons.error, color: AppTheme.textTertiary, size: 40),
                       const SizedBox(height: 8),
                       Text(
-                        'Photo non disponible',
+                        l10n.rateTip_photoUnavailable,
                         style: TextStyle(color: AppTheme.textTertiary),
                       ),
                     ],
@@ -310,7 +318,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
         const SizedBox(height: 8),
         Center(
           child: Text(
-            'Appuyez pour voir en plein écran',
+            l10n.rateTip_tapFullScreen,
             style: TextStyle(
               fontSize: 12,
               color: AppTheme.textTertiary,
@@ -329,13 +337,10 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
       MaterialPageRoute(
         builder: (context) => Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            backgroundColor: AppTheme.background,
-            iconTheme: IconThemeData(color: AppTheme.textPrimary),
-            title: Text(
-              'Photo du résultat',
-              style: TextStyle(color: AppTheme.textPrimary),
-            ),
+          appBar: GradientAppBar(
+            title: AppLocalizations.of(context)!.rateTip_resultPhoto,
+            image: PromoImages.sparkles,
+            colors: PromoGradients.teal,
           ),
           body: Center(
             child: InteractiveViewer(
@@ -359,6 +364,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
   }
 
   Widget _buildServiceSummary() {
+    final l10n = AppLocalizations.of(context)!;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -402,7 +408,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Prix du service',
+                l10n.rateTip_servicePrice,
                 style: TextStyle(color: AppTheme.textSecondary),
               ),
               Text(
@@ -421,10 +427,11 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
   }
 
   Widget _buildRatingSection() {
+    final l10n = AppLocalizations.of(context)!;
     return Column(
       children: [
         Text(
-          'Comment était le service?',
+          l10n.rateTip_howWasIt,
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
@@ -463,7 +470,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
             child: Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                _getRatingText(_rating),
+                _getRatingText(l10n, _rating),
                 style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 14,
@@ -475,143 +482,8 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
     );
   }
 
-  Widget _buildTipSection() {
-    return Column(
-      children: [
-        Text(
-          'Ajouter un pourboire?',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '100% va au déneigeur',
-          style: TextStyle(
-            color: AppTheme.textSecondary,
-            fontSize: 13,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ..._tipOptions.map((tip) => _buildTipOption(tip)),
-            _buildCustomTipButton(),
-          ],
-        ),
-        if (_showCustomTip) ...[
-          const SizedBox(height: 16),
-          SizedBox(
-            width: 120,
-            child: TextField(
-              controller: _customTipController,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'Montant',
-                hintStyle: TextStyle(color: AppTheme.textTertiary),
-                suffixText: '\$',
-                suffixStyle: TextStyle(color: AppTheme.textSecondary),
-                filled: true,
-                fillColor: AppTheme.surfaceContainer,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppTheme.border),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppTheme.border),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-              ),
-              onChanged: (value) {
-                final amount = double.tryParse(value);
-                if (amount != null) {
-                  setState(() {
-                    _selectedTip = amount;
-                  });
-                }
-              },
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildTipOption(double amount) {
-    final isSelected = _selectedTip == amount && !_showCustomTip;
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() {
-          _selectedTip = amount;
-          _showCustomTip = false;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        margin: const EdgeInsets.symmetric(horizontal: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? AppTheme.textPrimary : AppTheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppTheme.textPrimary : AppTheme.border,
-            width: 2,
-          ),
-        ),
-        child: Text(
-          amount == 0 ? 'Non' : '${amount.toInt()}\$',
-          style: TextStyle(
-            color: isSelected ? AppTheme.onPrimary : AppTheme.textPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCustomTipButton() {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() {
-          _showCustomTip = true;
-          _selectedTip = null;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        margin: const EdgeInsets.symmetric(horizontal: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color:
-              _showCustomTip ? AppTheme.textPrimary : AppTheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: _showCustomTip ? AppTheme.textPrimary : AppTheme.border,
-            width: 2,
-          ),
-        ),
-        child: Icon(
-          Icons.edit,
-          color: _showCustomTip ? AppTheme.onPrimary : AppTheme.textSecondary,
-          size: 20,
-        ),
-      ),
-    );
-  }
-
   Widget _buildTotalSummary() {
+    final l10n = AppLocalizations.of(context)!;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -627,7 +499,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
               Icon(Icons.favorite, color: AppTheme.success, size: 20),
               const SizedBox(width: 8),
               Text(
-                'Pourboire',
+                l10n.rateTip_tip,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
@@ -637,7 +509,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
             ],
           ),
           Text(
-            '+ ${_selectedTip!.toStringAsFixed(2)} \$',
+            '+ ${formatTip(context, _selectedTip!)}',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -650,13 +522,15 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
   }
 
   Widget _buildActionButtons() {
+    final l10n = AppLocalizations.of(context)!;
     return Column(
       children: [
         // Submit button
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: _rating > 0
+            // Montant libre hors limites : on ne l'envoie pas
+            onPressed: _rating > 0 && _tipValid
                 ? () {
                     HapticFeedback.mediumImpact();
                     widget.onSubmitRating(
@@ -681,8 +555,8 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
             ),
             child: Text(
               _selectedTip != null && _selectedTip! > 0
-                  ? 'Envoyer avec ${_selectedTip!.toStringAsFixed(0)}\$ de pourboire'
-                  : 'Envoyer l\'évaluation',
+                  ? l10n.rateTip_sendWithTip(formatTip(context, _selectedTip!))
+                  : l10n.rateTip_send,
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -702,7 +576,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
             },
             icon: Icon(Icons.visibility, color: AppTheme.textSecondary),
             label: Text(
-              'Voir les détails',
+              l10n.rateTip_viewDetails,
               style: TextStyle(color: AppTheme.textSecondary),
             ),
           ),
@@ -711,7 +585,7 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(
-            'Plus tard',
+            l10n.rateTip_later,
             style: TextStyle(
               color: AppTheme.textSecondary,
               fontSize: 14,
@@ -722,18 +596,18 @@ class _ServiceCompletedDialogState extends State<ServiceCompletedDialog>
     );
   }
 
-  String _getRatingText(int rating) {
+  String _getRatingText(AppLocalizations l10n, int rating) {
     switch (rating) {
       case 1:
-        return 'Très insatisfait';
+        return l10n.rateTip_rating1;
       case 2:
-        return 'Insatisfait';
+        return l10n.rateTip_rating2;
       case 3:
-        return 'Correct';
+        return l10n.rateTip_rating3;
       case 4:
-        return 'Satisfait';
+        return l10n.rateTip_rating4;
       case 5:
-        return 'Excellent!';
+        return l10n.rateTip_rating5;
       default:
         return '';
     }

@@ -10,6 +10,7 @@ class SupportRequestModel extends SupportRequest {
     super.adminNotes,
     super.createdAt,
     super.resolvedAt,
+    super.responses,
   });
 
   factory SupportRequestModel.fromJson(Map<String, dynamic> json) {
@@ -22,6 +23,14 @@ class SupportRequestModel extends SupportRequest {
       createdAt: TimeUtils.parseUtcToLocalOrNull(json['createdAt'] as String?),
       resolvedAt:
           TimeUtils.parseUtcToLocalOrNull(json['resolvedAt'] as String?),
+      responses: (json['responses'] as List<dynamic>? ?? const [])
+          .whereType<Map>()
+          .map((r) => SupportResponse(
+                message: r['message']?.toString() ?? '',
+                sentAt: TimeUtils.parseUtcToLocalOrNull(r['sentAt'] as String?),
+              ))
+          .where((r) => r.message.isNotEmpty)
+          .toList(),
     );
   }
 

@@ -25,8 +25,11 @@ import '../../../vehicule/presentation/widgets/vehicle_visuals.dart';
 import '../../domain/entities/worker_job.dart';
 import '../../domain/repositories/worker_repository.dart';
 import '../bloc/worker_jobs_bloc.dart';
+import '../widgets/directions_launcher.dart';
 import '../widgets/client_contact_row.dart';
 import '../widgets/job_labels.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Distance maximale (metres) pour confirmer l'arrivee pres de la voiture.
 const double _arrivalRadiusMeters = 200.0;
@@ -150,11 +153,10 @@ class _ActiveJobPageState extends State<ActiveJobPage> {
       },
       child: Scaffold(
         backgroundColor: AppTheme.background,
-        appBar: AppBar(
-          backgroundColor: AppTheme.background,
-          surfaceTintColor: Colors.transparent,
-          title: Text(l10n.activeJ_title, style: AppTheme.labelLarge),
-          centerTitle: true,
+        appBar: GradientAppBar(
+          title: l10n.activeJ_title,
+          image: PromoImages.stopwatch,
+          colors: PromoGradients.ember,
         ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
@@ -256,30 +258,15 @@ class _ActiveJobPageState extends State<ActiveJobPage> {
         ],
         if (_job.location != null) ...[
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _openMaps(
-                      _job.location!.latitude, _job.location!.longitude),
-                  style:
-                      OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-                  icon: const Icon(Icons.map_outlined, size: 18),
-                  label: Text(l10n.worker_googleMaps),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _openWaze(
-                      _job.location!.latitude, _job.location!.longitude),
-                  style:
-                      OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-                  icon: const Icon(Icons.navigation_outlined, size: 18),
-                  label: Text(l10n.worker_waze),
-                ),
-              ),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () =>
+                  _openMaps(_job.location!.latitude, _job.location!.longitude),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
+              icon: const Icon(Icons.directions_rounded, size: 18),
+              label: Text(l10n.worker_directions),
+            ),
           ),
         ],
       ],
@@ -849,21 +836,10 @@ class _ActiveJobPageState extends State<ActiveJobPage> {
           ? (AppConfig.targetLatitude, AppConfig.targetLongitude)
           : (lat, lng);
 
-  Future<void> _openMaps(double lat, double lng) async {
+  /// Itineraire dans l'application de cartes choisie par le deneigeur.
+  Future<void> _openMaps(double lat, double lng) {
     final (dLat, dLng) = _destination(lat, lng);
-    final uri = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=$dLat,$dLng');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
-  Future<void> _openWaze(double lat, double lng) async {
-    final (dLat, dLng) = _destination(lat, lng);
-    final uri = Uri.parse('https://waze.com/ul?ll=$dLat,$dLng&navigate=yes');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+    return openDirections(context, dLat, dLng);
   }
 }
 

@@ -13,12 +13,16 @@ import '../../auth/presentation/bloc/auth_state.dart';
 import '../../home/presentation/bloc/home_bloc.dart';
 import '../../home/presentation/bloc/home_event.dart';
 import '../../home/presentation/bloc/home_state.dart';
+import '../../home/presentation/widgets/promo_carousel.dart';
+import '../../home/presentation/widgets/shortcut_tile.dart';
+import '../../../core/widgets/illustration_scene.dart';
 import '../../notifications/presentation/bloc/notification_bloc.dart';
 import '../../reservation/domain/entities/reservation.dart';
 import '../../reservation/domain/repositories/reservation_repository.dart';
 import '../../reservation/presentation/bloc/reservation_list_bloc.dart'
     as reservation_bloc;
 import '../../widgets/service_completed_dialog.dart';
+import '../../widgets/tip_picker.dart';
 import '../../chat/presentation/bloc/chat_bloc.dart';
 import '../../chat/presentation/pages/chat_screen.dart';
 import '../../ai_chat/presentation/widgets/draggable_ai_chat_fab.dart';
@@ -185,8 +189,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
     switch (result) {
       case TipPaid(:final workerName):
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(l10n.clientHome_tipSent(amount.toStringAsFixed(0),
+          content: Text(l10n.clientHome_tipSent(formatTip(context, amount),
               workerName ?? l10n.clientHome_theWorker)),
+          behavior: SnackBarBehavior.floating,
+        ));
+      case TipPaidPending():
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(l10n.tip_paidPending(formatTip(context, amount))),
           behavior: SnackBarBehavior.floating,
         ));
       case TipCancelled():
@@ -315,34 +324,29 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
     return BlocBuilder<HomeBloc, HomeState>(
       builder: (context, state) {
         final weather = state.isLoading ? null : state.weather;
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: AppTheme.primary,
-            borderRadius: BorderRadius.circular(AppTheme.radiusXL),
-            boxShadow: AppTheme.shadowLG,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (weather != null) ...[
-                Row(
+        const onSlide = PromoGradients.onGradient;
+        return PromoCarousel(
+          ctaLabel: l10n.clientHome_promoCta,
+          onCta: () => Navigator.pushNamed(context, AppRoutes.newReservation),
+          firstSlideHeader: weather == null
+              ? null
+              : Row(
                   children: [
                     Icon(
                       _getWeatherIcon(weather.condition),
-                      size: 20,
-                      color: AppTheme.primary3,
+                      size: 18,
+                      color: onSlide,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Text(
                       '${weather.temperature.round()}°C',
-                      style: TextStyle(
-                        fontSize: 15,
+                      style: const TextStyle(
+                        fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.onPrimary,
+                        color: onSlide,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Flexible(
                       child: Text(
                         weather.snowDepth != null && weather.snowDepth! > 0
@@ -351,35 +355,46 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                             : weather.condition,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: AppTheme.onPrimary.withValues(alpha: 0.7),
+                          color: onSlide.withValues(alpha: 0.75),
                         ),
                       ),
                     ),
+                    // Place pour l'image d'accent, en haut a droite
+                    const SizedBox(width: 72),
                   ],
                 ),
-                const SizedBox(height: 16),
-              ],
-              Text(
-                l10n.clientHome_heroTitle,
-                style: TextStyle(
-                  fontSize: 22,
-                  height: 1.25,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                  color: AppTheme.onPrimary,
-                ),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.newReservation),
-                icon: const Icon(Icons.add_rounded, size: 22),
-                label: Text(l10n.clientHome_heroCta),
-              ),
-            ],
-          ),
+          slides: [
+            PromoSlide(
+              title: l10n.clientHome_heroTitle,
+              subtitle: l10n.clientHome_promo1Subtitle,
+              image: PromoImages.automobile,
+              accentImage: PromoImages.snowflake,
+              colors: PromoGradients.night,
+            ),
+            PromoSlide(
+              title: l10n.clientHome_promo2Title,
+              subtitle: l10n.clientHome_promo2Subtitle,
+              image: PromoImages.alarmClock,
+              accentImage: PromoImages.calendar,
+              colors: PromoGradients.teal,
+            ),
+            PromoSlide(
+              title: l10n.clientHome_promo3Title,
+              subtitle: l10n.clientHome_promo3Subtitle,
+              image: PromoImages.creditCard,
+              accentImage: PromoImages.locked,
+              colors: PromoGradients.violet,
+            ),
+            PromoSlide(
+              title: l10n.clientHome_promo4Title,
+              subtitle: l10n.clientHome_promo4Subtitle,
+              image: PromoImages.idCard,
+              accentImage: PromoImages.glowingStar,
+              colors: PromoGradients.ember,
+            ),
+          ],
         );
       },
     );
@@ -538,8 +553,9 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
         Row(
           children: [
             Expanded(
-              child: _buildActionCard(
-                icon: Icons.event_note_rounded,
+              child: ShortcutTile(
+                image: PromoImages.calendar,
+                colors: PromoGradients.teal,
                 label: l10n.clientHome_myAppointments,
                 onTap: () =>
                     Navigator.pushNamed(context, AppRoutes.reservations),
@@ -547,16 +563,18 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: _buildActionCard(
-                icon: Icons.directions_car_filled_outlined,
+              child: ShortcutTile(
+                image: PromoImages.automobile,
+                colors: PromoGradients.night,
                 label: l10n.vehicle_myVehicles,
                 onTap: () => Navigator.pushNamed(context, AppRoutes.vehicles),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: _buildActionCard(
-                icon: Icons.credit_card_rounded,
+              child: ShortcutTile(
+                image: PromoImages.creditCard,
+                colors: PromoGradients.violet,
                 label: l10n.profile_payments,
                 onTap: () => Navigator.pushNamed(context, AppRoutes.payments),
               ),
@@ -564,42 +582,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
           ],
         ),
       ],
-    );
-  }
-
-  Widget _buildActionCard({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GlassCard(
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppTheme.primaryLight,
-              borderRadius: BorderRadius.circular(AppTheme.radiusSM + 2),
-            ),
-            child: Icon(icon, color: AppTheme.primary, size: 20),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
-            ),
-          ),
-        ],
-      ),
     );
   }
 

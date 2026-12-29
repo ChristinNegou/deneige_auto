@@ -30,7 +30,7 @@ class ChatMessageModel extends ChatMessage {
       senderId = sender['_id'] as String? ?? '';
       senderName =
           '${sender['firstName'] ?? ''} ${sender['lastName'] ?? ''}'.trim();
-      senderPhoto = sender['profilePhoto'] as String?;
+      senderPhoto = (sender['photoUrl'] ?? sender['profilePhoto']) as String?;
     } else {
       senderId = sender as String? ?? '';
     }

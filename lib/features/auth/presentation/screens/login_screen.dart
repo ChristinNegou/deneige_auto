@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/illustration_scene.dart';
 import '../../../../core/widgets/suspension_dialog.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../legal/presentation/pages/legal_page.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
+import '../widgets/auth_gradient_header.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -46,128 +48,132 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    SystemChrome.setSystemUIOverlayStyle(AppTheme.systemOverlayStyle);
-
-    return Scaffold(
-      backgroundColor: AppTheme.background,
-      body: BlocConsumer<AuthBloc, AuthState>(
-        listener: (context, state) {
-          if (state is AuthAuthenticated) {
-            Navigator.of(context).pushNamedAndRemoveUntil(
-              AppRoutes.home,
-              (route) => false,
-            );
-          } else if (state is UserSuspended) {
-            // Afficher le popup de suspension
-            SuspensionDialog.show(
-              context,
-              message: state.message,
-              reason: state.reason,
-              suspendedUntilDisplay: state.suspendedUntilDisplay,
-            );
-          } else if (state is AuthError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: AppTheme.error,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSM),
-                ),
-              ),
-            );
-          }
-        },
-        builder: (context, state) {
-          final isLoading = state is AuthLoading;
-
-          return SafeArea(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 8),
-
-                      // Logo et titre
-                      _buildHeader(l10n),
-
-                      const SizedBox(height: 36),
-
-                      // Formulaire de connexion
-                      _buildLoginForm(isLoading, l10n),
-
-                      const SizedBox(height: 24),
-
-                      // Lien inscription
-                      _buildSignUpLink(l10n),
-
-                      const SizedBox(height: 32),
-
-                      // Liens légaux
-                      const LegalLinksWidget(),
-                    ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Icones claires sur l'en-tete en degrade
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppTheme.background,
+        body: BlocConsumer<AuthBloc, AuthState>(
+          listener: (context, state) {
+            if (state is AuthAuthenticated) {
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                AppRoutes.home,
+                (route) => false,
+              );
+            } else if (state is UserSuspended) {
+              // Afficher le popup de suspension
+              SuspensionDialog.show(
+                context,
+                message: state.message,
+                reason: state.reason,
+                suspendedUntilDisplay: state.suspendedUntilDisplay,
+              );
+            } else if (state is AuthError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(state.message),
+                  backgroundColor: AppTheme.error,
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSM),
                   ),
                 ),
+              );
+            }
+          },
+          builder: (context, state) {
+            final isLoading = state is AuthLoading;
+
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // En-tete en degrade : illustrations et bienvenue
+                  _buildHeader(l10n),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Formulaire de connexion
+                            _buildLoginForm(isLoading, l10n),
+
+                            const SizedBox(height: 24),
+
+                            // Lien inscription
+                            _buildSignUpLink(l10n),
+
+                            const SizedBox(height: 32),
+
+                            // Liens légaux
+                            const LegalLinksWidget(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
 
   Widget _buildHeader(AppLocalizations l10n) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            if (Navigator.of(context).canPop()) ...[
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                style: IconButton.styleFrom(padding: EdgeInsets.zero),
-                icon: const Icon(Icons.arrow_back_rounded),
-              ),
-              const SizedBox(width: 4),
-            ],
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-              ),
-              child: Icon(
-                Icons.ac_unit_rounded,
-                size: 22,
-                color: AppTheme.onPrimary,
+    const onColor = PromoGradients.onGradient;
+    final navigator = Navigator.of(context);
+    return AuthGradientHeader(
+      colors: PromoGradients.night,
+      onBack: navigator.canPop() ? () => navigator.pop() : null,
+      barLabel: l10n.appTitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(
+            height: 150,
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: 1.5,
+                child: IllustrationScene(
+                  main: PromoImages.snowman,
+                  mainSize: 104,
+                  accents: [
+                    SceneAccent(PromoImages.automobile,
+                        alignment: Alignment(0.95, 0.85),
+                        size: 64,
+                        angle: -0.08),
+                    SceneAccent(PromoImages.snowflake,
+                        alignment: Alignment(-0.9, -0.8), size: 40, angle: 0.2),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            Text(l10n.appTitle, style: AppTheme.headlineSmall),
-          ],
-        ),
-        const SizedBox(height: 40),
-        Text(
-          l10n.login_welcome,
-          style: TextStyle(
-            fontSize: 30,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.8,
-            height: 1.15,
-            color: AppTheme.textPrimary,
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          l10n.login_subtitle,
-          style: AppTheme.bodyLarge.copyWith(color: AppTheme.textSecondary),
-        ),
-      ],
+          const SizedBox(height: 12),
+          Text(
+            l10n.login_welcome,
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.8,
+              height: 1.15,
+              color: onColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            l10n.login_subtitle,
+            style: AppTheme.bodyLarge
+                .copyWith(color: onColor.withValues(alpha: 0.82)),
+          ),
+        ],
+      ),
     );
   }
 

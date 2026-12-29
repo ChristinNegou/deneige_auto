@@ -6,7 +6,7 @@ import { Badge, Button, Card, ErrorState, Field, Input, Label, PageHeader, Selec
 import { api } from '../lib/api';
 import { formatDateTime, formatMoney, formatRelative, fullName } from '../lib/format';
 import { disputeDecisions, disputeStatus, disputeType, penalties, priority } from '../lib/labels';
-import type { Dispute } from '../types';
+import type { Dispute, DisputeMessage } from '../types';
 import { BackLink } from './UserDetailPage';
 
 const OPEN_STATUSES = ['open', 'under_review', 'pending_response', 'appealed', 'escalated'];
@@ -35,6 +35,16 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
   const [clientPenalty, setClientPenalty] = useState('none');
   const [notes, setNotes] = useState('');
   const needsAmount = decision === 'partial_refund';
+  // Vehicule introuvable : soit le deneigeur a raison (frais maintenus), soit
+  // le client (frais rendus, compensation du deneigeur reprise)
+  const vehicleNotFound = dispute.type === 'vehicle_not_found';
+  const feeRefund = Math.min(dispute.reservation?.cancellationFee?.amount ?? 0, maxRefund);
+  const decisions: Record<string, string> = vehicleNotFound
+    ? {
+        favor_claimant: 'Le déneigeur a raison : frais maintenus',
+        favor_respondent: `Le client a raison : frais rendus (${formatMoney(feeRefund)}), compensation reprise`,
+      }
+    : disputeDecisions;
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -42,7 +52,9 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
         method: 'POST',
         body: {
           decision,
-          refundAmount: decision === 'full_refund' ? maxRefund : needsAmount ? Number(refundAmount) : 0,
+          refundAmount: vehicleNotFound
+            ? decision === 'favor_respondent' ? feeRefund : 0
+            : decision === 'full_refund' ? maxRefund : needsAmount ? Number(refundAmount) : 0,
           workerPenalty,
           clientPenalty,
           notes,
@@ -66,7 +78,7 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
           <Label htmlFor="decision">Décision</Label>
           <Select id="decision" value={decision} onChange={(e) => setDecision(e.target.value)}>
             <option value="">Choisir…</option>
-            {Object.entries(disputeDecisions).map(([value, label]) => (
+            {Object.entries(decisions).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -76,7 +88,7 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
         {needsAmount && (
           <div>
             <Label htmlFor="refund">
-              Montant remboursé (réclamé : {formatMoney(dispute.claimedAmount)}, max. {formatMoney(maxRefund)})
+              Montant remboursé ({(dispute.claimedAmount ?? 0) > 0 && <>réclamé : {formatMoney(dispute.claimedAmount)}, </>}max. {formatMoney(maxRefund)})
             </Label>
             <Input id="refund" type="number" min="0.01" max={maxRefund} step="0.01" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} />
           </div>
@@ -149,6 +161,104 @@ function AdminNotes({ dispute }: { dispute: Dispute }) {
   );
 }
 
+const AUDIENCE_LABEL = { claimant: 'Plaignant', respondent: 'Défendeur' } as const;
+
+/**
+ * Echanges avec les parties : l'equipe ecrit au plaignant, au defendeur ou
+ * aux deux ; chaque partie ne voit que son fil et peut y repondre depuis l'app.
+ */
+function Messages({ dispute }: { dispute: Dispute }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [to, setTo] = useState<'claimant' | 'respondent' | 'both'>('respondent');
+  const [text, setText] = useState('');
+  const partyName = (audience: 'claimant' | 'respondent') => fullName(dispute[audience]?.user);
+  const roleOf = (audience: 'claimant' | 'respondent') => (dispute[audience]?.role === 'worker' ? 'déneigeur' : 'client');
+
+  const mutation = useMutation({
+    mutationFn: () => api(`/disputes/${dispute._id}/admin-message`, { method: 'POST', body: { to, text } }),
+    onSuccess: () => {
+      setText('');
+      toast('Message envoyé');
+      qc.invalidateQueries({ queryKey: ['dispute', dispute._id] });
+    },
+    onError: (e) => toast(e instanceof Error ? e.message : 'Message non envoyé', 'danger'),
+  });
+
+  const author = (m: DisputeMessage) =>
+    m.authorRole === 'admin' ? `Équipe → ${partyName(m.audience)}` : `${partyName(m.audience)} (${m.authorRole === 'worker' ? 'déneigeur' : 'client'})`;
+
+  return (
+    <Card title="Échanges avec les parties">
+      <ul className="mb-4 space-y-3">
+        {(dispute.messages ?? []).map((m) => (
+          <li key={m._id} className={`rounded-lg px-3 py-2 ${m.authorRole === 'admin' ? 'bg-ice' : 'border border-line'}`}>
+            <p className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-2">
+              <span className="font-bold text-ink">{author(m)}</span>
+              <Badge tone="neutral">Fil {AUDIENCE_LABEL[m.audience].toLowerCase()}</Badge>
+              <span>{formatRelative(m.createdAt)}</span>
+            </p>
+            <p className="whitespace-pre-line">{m.text}</p>
+          </li>
+        ))}
+        {!dispute.messages?.length && <li className="text-slate-3">Aucun échange pour l’instant.</li>}
+      </ul>
+      <div className="space-y-2">
+        <div>
+          <Label htmlFor="to">Destinataire</Label>
+          <Select id="to" value={to} onChange={(e) => setTo(e.target.value as typeof to)}>
+            <option value="respondent">Défendeur : {partyName('respondent')} ({roleOf('respondent')})</option>
+            <option value="claimant">Plaignant : {partyName('claimant')} ({roleOf('claimant')})</option>
+            <option value="both">Les deux parties (chacune le reçoit dans son fil)</option>
+          </Select>
+        </div>
+        <Textarea
+          value={text}
+          maxLength={2000}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Reçu dans l’app, par notification et par courriel. Seul le destinataire le voit."
+          aria-label="Message"
+        />
+        <Button disabled={!text.trim()} loading={mutation.isPending} onClick={() => mutation.mutate()}>
+          Envoyer le message
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/** Autres litiges de la meme reservation (dossier regroupe). */
+function SiblingDisputes({ dispute }: { dispute: Dispute }) {
+  const reservationId = dispute.reservation?._id;
+  const query = useQuery({
+    queryKey: ['disputes', 'reservation', reservationId],
+    queryFn: () => api<{ disputes: Dispute[] }>(`/disputes/admin/reservation/${reservationId}`),
+    enabled: !!reservationId,
+  });
+  const others = (query.data?.disputes ?? []).filter((d) => d._id !== dispute._id);
+  if (!others.length) return null;
+  return (
+    <Card title="Même réservation">
+      <ul className="space-y-2">
+        {others.map((o) => {
+          const s = disputeStatus(o.status);
+          return (
+            <li key={o._id} className="flex items-center justify-between gap-2">
+              <Link className="text-glacier hover:underline" to={`/disputes/${o._id}`}>
+                {disputeType[o.type] ?? o.type}
+              </Link>
+              <Badge tone={s.tone}>{s.label}</Badge>
+            </li>
+          );
+        })}
+      </ul>
+      <Link className="mt-3 inline-block text-sm text-glacier hover:underline" to={`/disputes/reservation/${reservationId}`}>
+        Voir le dossier complet
+      </Link>
+    </Card>
+  );
+}
+
 export function DisputeDetailPage() {
   const { id = '' } = useParams();
   const query = useQuery({
@@ -190,7 +300,8 @@ export function DisputeDetailPage() {
               <Field label="Défendeur">
                 {d.respondent?.user ? <Link className="text-glacier hover:underline" to={`/users/${d.respondent.user._id}`}>{fullName(d.respondent.user)}</Link> : '—'}
               </Field>
-              <Field label="Montant réclamé">{formatMoney(d.claimedAmount)}</Field>
+              {/* Anciens litiges, absences et contestations de carte seulement */}
+              {(d.claimedAmount ?? 0) > 0 && <Field label="Montant réclamé">{formatMoney(d.claimedAmount)}</Field>}
               <Field label="Réservation">
                 {d.reservation ? <Link className="text-glacier hover:underline" to={`/reservations/${d.reservation._id}`}>{formatMoney(d.reservation.totalPrice)} · {formatDateTime(d.reservation.departureTime)}</Link> : '—'}
               </Field>
@@ -214,6 +325,8 @@ export function DisputeDetailPage() {
             {/* Le defendeur peut envoyer des photos avant d'ecrire sa reponse */}
             {(d.response?.photos?.length ?? 0) > 0 && <Photos photos={d.response?.photos} />}
           </Card>
+
+          <Messages dispute={d} />
 
           {d.resolution?.decision && (
             <Card title="Décision rendue">
@@ -240,6 +353,7 @@ export function DisputeDetailPage() {
               <p className="mt-3 text-xs text-slate-3">Recommandation indicative : la décision reste la vôtre.</p>
             </Card>
           )}
+          <SiblingDisputes dispute={d} />
           {isOpen && <ResolveForm dispute={d} />}
           <AdminNotes dispute={d} />
         </div>

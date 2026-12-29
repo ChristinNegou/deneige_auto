@@ -20,11 +20,13 @@ class VerificationBloc extends Bloc<VerificationEvent, VerificationState> {
     LoadVerificationStatus event,
     Emitter<VerificationState> emit,
   ) async {
-    emit(const VerificationLoading());
+    if (!event.silent) emit(const VerificationLoading());
 
     final result = await repository.getVerificationStatus();
     result.fold(
-      (failure) => emit(VerificationError(failure.message)),
+      (failure) {
+        if (!event.silent) emit(VerificationError(failure.message));
+      },
       (status) => emit(VerificationStatusLoaded(status)),
     );
   }

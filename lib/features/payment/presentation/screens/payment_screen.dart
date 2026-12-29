@@ -9,6 +9,8 @@ import '../bloc/payment_methods_bloc.dart';
 import '../../data/payment_service.dart';
 import '../../../../core/network/dio_client.dart';
 import '../widgets/card_brand_mark.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Resultat de l'etape qui suit le paiement (creation de la reservation).
 class PaidOutcome {
@@ -63,10 +65,29 @@ class _PaymentScreenState extends State<PaymentScreen> {
   /// Message du serveur si la reservation n'a pas pu etre creee.
   String? _failureMessage;
 
+  /// Paiement accepte : sert a renvoyer la reservation sans repayer.
+  String? _paidIntentId;
+
+  /// Cartes de l'ecran. Garde ici (et non cree dans build) pour pouvoir le
+  /// recharger apres l'ajout d'une carte : le context de ce State est
+  /// au-dessus du BlocProvider, context.read n'y trouvait pas le bloc.
+  late final PaymentMethodsBloc _methodsBloc;
+
+  /// Cartes connues avant l'ajout d'une carte : la nouvelle (absente de
+  /// cette liste) est choisie au rechargement.
+  Set<String?>? _idsBeforeNewCard;
+
   @override
   void initState() {
     super.initState();
     _paymentService = PaymentService(dio: sl<DioClient>().dio);
+    _methodsBloc = sl<PaymentMethodsBloc>()..add(LoadPaymentMethods());
+  }
+
+  @override
+  void dispose() {
+    _methodsBloc.close();
+    super.dispose();
   }
 
   bool get _busy => _phase == _Phase.paying || _phase == _Phase.confirming;
@@ -75,16 +96,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return BlocProvider(
-      create: (_) => sl<PaymentMethodsBloc>()..add(LoadPaymentMethods()),
+    return BlocProvider.value(
+      value: _methodsBloc,
       child: PopScope(
         // On ne quitte pas pendant que la banque ou le serveur repond
         canPop: !_busy,
         child: Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            title: Text(l10n.payment_title, style: AppTheme.labelMedium),
-            centerTitle: true,
+          appBar: GradientAppBar(
+            title: l10n.payment_title,
+            image: PromoImages.dollarBanknote,
+            colors: PromoGradients.violet,
             leading: _busy
                 ? const SizedBox.shrink()
                 : IconButton(
@@ -118,8 +140,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
   /// Carte par defaut (ou premiere valide) preselectionnee ; jamais une
   /// carte expiree, qui serait refusee a coup sur.
   void _autoSelect(PaymentMethodsState state) {
-    if (_selectedPaymentMethod != null || _useNewCard) return;
     final usable = state.methods.where((m) => !m.isExpired).toList();
+    final before = _idsBeforeNewCard;
+    if (before != null && !state.isLoading) {
+      final added = usable
+          .where((m) => !before.contains(m.stripePaymentMethodId))
+          .toList();
+      if (added.isNotEmpty) {
+        _idsBeforeNewCard = null;
+        setState(() {
+          _useNewCard = false;
+          _selectedPaymentMethod = added.first;
+        });
+        return;
+      }
+    }
+    if (_selectedPaymentMethod != null || _useNewCard) return;
     if (usable.isEmpty) return;
     final preferred = state.defaultMethod;
     setState(() {
@@ -382,12 +418,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
         final result =
             await Navigator.pushNamed(context, AppRoutes.addPaymentMethod);
         if (result == true && mounted) {
-          // La nouvelle carte devient le choix par defaut au rechargement
+          // Recharger les cartes et choisir celle qui vient d'etre ajoutee
           setState(() {
-            _selectedPaymentMethod = null;
+            _idsBeforeNewCard = _methodsBloc.state.methods
+                .map((m) => m.stripePaymentMethodId)
+                .toSet();
             _declined = false;
           });
-          context.read<PaymentMethodsBloc>().add(LoadPaymentMethods());
+          _methodsBloc.add(LoadPaymentMethods());
         }
       },
       leading: Container(
@@ -533,6 +571,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
       return;
     }
 
+    _paidIntentId = paymentIntentId;
+    await _createWithPayment(onPaid, paymentIntentId);
+  }
+
+  /// Cree la reservation avec un paiement deja accepte (aussi pour reessayer).
+  Future<void> _createWithPayment(
+    Future<PaidOutcome> Function(String) onPaid,
+    String paymentIntentId,
+  ) async {
     setState(() => _phase = _Phase.confirming);
     final outcome = await onPaid(paymentIntentId);
     if (!mounted) return;
@@ -582,9 +629,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
             ),
             const Spacer(),
+            // Meme paiement : le client ne paie jamais deux fois
+            if (_paidIntentId != null && widget.onPaid != null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () =>
+                      _createWithPayment(widget.onPaid!, _paidIntentId!),
+                  child: Text(l10n.payment_retryCreation),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: OutlinedButton(
                 onPressed: () => Navigator.of(context).pop(false),
                 child: Text(l10n.payment_backToSummary),
               ),
@@ -592,7 +651,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton(
+              child: TextButton(
                 onPressed: () =>
                     Navigator.of(context).pushNamed(AppRoutes.helpSupport),
                 child: Text(l10n.payment_contactSupport),

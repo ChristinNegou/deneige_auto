@@ -7,6 +7,9 @@ import '../../data/worker_faq_data.dart';
 import '../../domain/entities/faq_item.dart';
 import '../../domain/entities/support_request.dart';
 import '../bloc/support_bloc.dart';
+import 'my_support_requests_page.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class WorkerHelpSupportPage extends StatefulWidget {
   const WorkerHelpSupportPage({super.key});
@@ -37,9 +40,10 @@ class _WorkerHelpSupportPageState extends State<WorkerHelpSupportPage>
       create: (context) => sl<SupportBloc>(),
       child: Scaffold(
         backgroundColor: AppTheme.background,
-        appBar: AppBar(
-          title: Text(AppLocalizations.of(context)!.support_helpAndSupport),
-          backgroundColor: AppTheme.surface,
+        appBar: GradientAppBar(
+          title: AppLocalizations.of(context)!.support_helpAndSupport,
+          image: PromoImages.hammerAndWrench,
+          colors: PromoGradients.ember,
           actions: [
             Container(
               margin: const EdgeInsets.only(right: 16),
@@ -462,7 +466,22 @@ class _WorkerContactTabState extends State<_WorkerContactTab> {
                   ),
                 ),
 
-                const SizedBox(height: 32),
+                const SizedBox(height: 16),
+
+                // Demandes deja envoyees et reponses du support
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const MySupportRequestsPage()),
+                    ),
+                    icon: const Icon(Icons.history, size: 18),
+                    label:
+                        Text(AppLocalizations.of(context)!.support_myRequests),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
 
                 // Alternative contact info
                 Center(

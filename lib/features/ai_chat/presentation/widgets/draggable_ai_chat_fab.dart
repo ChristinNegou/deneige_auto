@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
 
@@ -28,6 +29,7 @@ class _DraggableAIChatFabState extends State<DraggableAIChatFab> {
   @override
   void initState() {
     super.initState();
+    if (!AppConfig.enableAIAssistant) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadPositionAndShowOverlay();
     });
@@ -225,6 +227,7 @@ class _AIChatFabWrapperState extends State<AIChatFabWrapper> {
   @override
   void initState() {
     super.initState();
+    if (!AppConfig.enableAIAssistant) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadPositionAndShowOverlay();
     });

@@ -5,13 +5,15 @@
  */
 
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
-const { payoutReservation, payoutTip, recordPaidTip } = require('../services/payoutService');
+const { payoutReservation, payoutTip, recordPaidTip, pendingPayoutsFilter } = require('../services/payoutService');
 const { handleStripeDispute } = require('../controllers/disputeController');
+const { alertAdmins } = require('../services/adminAlertService');
 
 // --- Fonction utilitaire de versement ---
 
@@ -188,14 +190,20 @@ async function handlePaymentIntentSucceeded(paymentIntent) {
         return;
     }
 
+    // Paiement fait avant la creation de la reservation ("temp") : la
+    // reservation le verifie elle-meme, sinon il est rembourse (orphanPaymentService)
+    if (!mongoose.isValidObjectId(reservationId)) return;
+
     const reservation = await Reservation.findById(reservationId);
     if (!reservation) {
         console.error(`❌ Reservation not found: ${reservationId}`);
         return;
     }
 
-    // Mettre à jour le statut de paiement si pas déjà fait
-    if (reservation.paymentStatus !== 'paid') {
+    // Seulement une reservation qui attend son paiement : un evenement en
+    // retard ne remet jamais "paye" sur une reservation remboursee ou annulee
+    if (['pending', 'failed'].includes(reservation.paymentStatus || 'pending')
+        && reservation.status !== 'cancelled') {
         reservation.paymentStatus = 'paid';
         reservation.paymentIntentId = paymentIntent.id;
         reservation.paidAt = new Date();
@@ -205,7 +213,7 @@ async function handlePaymentIntentSucceeded(paymentIntent) {
 
         // Notifier le client
         if (reservation.userId) {
-            await Notification.create({
+            await Notification.createNotification({
                 userId: reservation.userId,
                 type: 'payment_success',
                 title: 'Paiement confirmé',
@@ -235,17 +243,18 @@ async function handlePaymentIntentFailed(paymentIntent) {
     console.log(`❌ PaymentIntent failed: ${paymentIntent.id}`);
 
     const reservationId = paymentIntent.metadata?.reservationId;
-    if (!reservationId) return;
+    if (!reservationId || !mongoose.isValidObjectId(reservationId)) return;
 
     const reservation = await Reservation.findById(reservationId);
-    if (!reservation) return;
+    // Un essai rate n'efface pas un paiement reussi (autre carte, etc.)
+    if (!reservation || (reservation.paymentStatus && reservation.paymentStatus !== 'pending')) return;
 
     reservation.paymentStatus = 'failed';
     await reservation.save();
 
     // Notifier le client
     if (reservation.userId) {
-        await Notification.create({
+        await Notification.createNotification({
             userId: reservation.userId,
             type: 'payment_failed',
             title: 'Échec du paiement',
@@ -277,7 +286,7 @@ async function handleAccountUpdated(account) {
     if (!wasReady && worker.workerProfile.stripeConnectReady) {
         console.log(`✅ Worker ${worker._id} Stripe Connect account is now active`);
 
-        await Notification.create({
+        await Notification.createNotification({
             userId: worker._id,
             type: 'stripe_connect_ready',
             title: 'Compte de paiement activé',
@@ -286,15 +295,8 @@ async function handleAccountUpdated(account) {
         });
 
         // Traiter les payouts en attente pour ce worker
-        const pendingReservations = await Reservation.find({
-            workerId: worker._id,
-            status: 'completed',
-            paymentStatus: 'paid',
-            $or: [
-                { 'payout.status': { $in: ['pending', 'pending_account', 'failed'] } },
-                { 'tipPayout.status': { $in: ['pending', 'failed'] } },
-            ],
-        });
+        // Parts, pourboires et compensations d'annulation restes en attente
+        const pendingReservations = await Reservation.find(pendingPayoutsFilter({ workerId: worker._id }));
 
         if (pendingReservations.length > 0) {
             console.log(`💰 Processing ${pendingReservations.length} pending payout(s) for worker ${worker._id}`);
@@ -358,7 +360,7 @@ async function handleTransferFailed(transfer) {
 
     // Notifier le worker
     if (reservation.workerId) {
-        await Notification.create({
+        await Notification.createNotification({
             userId: reservation.workerId,
             type: 'payout_failed',
             title: 'Échec du transfert',
@@ -377,6 +379,7 @@ async function handleDisputeCreated(dispute) {
     const reservation = await Reservation.findOne({ paymentIntentId });
 
     if (!reservation) {
+        if (await alertTipChargeback(dispute, 'ouverte')) return;
         console.error(`❌ Reservation not found for dispute payment_intent: ${paymentIntentId}`);
         return;
     }
@@ -400,7 +403,7 @@ async function handleDisputeCreated(dispute) {
 
     // Notifier le worker si applicable
     if (reservation.workerId) {
-        await Notification.create({
+        await Notification.createNotification({
             userId: reservation.workerId,
             type: 'dispute_created',
             title: 'Litige ouvert',
@@ -410,13 +413,33 @@ async function handleDisputeCreated(dispute) {
     }
 }
 
+/**
+ * Contestation de carte sur un pourboire (paiement a part) : la plateforme
+ * absorbe la perte, comme pour les autres contestations, mais les admins
+ * sont prevenus. @returns {Promise<boolean>} true si c'etait un pourboire
+ */
+async function alertTipChargeback(dispute, what) {
+    const reservation = await Reservation.findOne({ tipPaymentIntentId: dispute.payment_intent })
+        .select('_id tipAmount tipPayout.status').lean();
+    if (!reservation) return false;
+    await alertAdmins(
+        `Contestation de pourboire ${what}`,
+        `Le pourboire de ${(dispute.amount / 100).toFixed(2)} $ de la réservation #${reservation._id.toString().slice(-6)} est contesté auprès de la banque du client (motif : ${dispute.reason || 'non précisé'}, statut : ${dispute.status}). ${reservation.tipPayout?.status === 'paid' ? 'Le pourboire a déjà été versé au déneigeur.' : 'Le pourboire n’a pas encore été versé au déneigeur.'}`,
+        { reservationId: reservation._id },
+    );
+    return true;
+}
+
 async function handleDisputeClosed(dispute) {
     console.log(`📋 Dispute closed: ${dispute.id}, status: ${dispute.status}`);
 
     const paymentIntentId = dispute.payment_intent;
     const reservation = await Reservation.findOne({ paymentIntentId });
 
-    if (!reservation) return;
+    if (!reservation) {
+        if (dispute.status === 'lost') await alertTipChargeback(dispute, 'perdue');
+        return;
+    }
 
     reservation.disputeStatus = dispute.status;
     let releasePayout = false;
@@ -434,7 +457,7 @@ async function handleDisputeClosed(dispute) {
 
         // Notifier le worker
         if (reservation.workerId) {
-            await Notification.create({
+            await Notification.createNotification({
                 userId: reservation.workerId,
                 type: 'dispute_won',
                 title: 'Litige résolu',

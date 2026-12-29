@@ -57,6 +57,7 @@ const mockStripe = {
       id: 'pi_test123',
       status: 'succeeded',
     }),
+    list: jest.fn().mockResolvedValue({ data: [], has_more: false }),
   },
 
   refunds: {

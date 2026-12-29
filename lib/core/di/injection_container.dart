@@ -314,6 +314,7 @@ Future<void> initializeDependencies() async {
         getVehicles: sl(),
         getParkingSpots: sl(),
         createReservation: sl(),
+        getReservations: sl(),
       ));
 
   sl.registerFactory(
@@ -364,6 +365,7 @@ Future<void> initializeDependencies() async {
         markAllAsRead: sl(),
         deleteNotification: sl(),
         clearAllNotifications: sl(),
+        liveNotifications: sl<SocketService>().notifications,
       ));
 
   // --- BLoCs : Deneigeur (Snow Worker) ---

@@ -8,6 +8,8 @@ import '../../../../../l10n/app_localizations.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -69,8 +71,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(AppTheme.systemOverlayStyle);
-
     return BlocConsumer<AuthBloc, AuthState>(
       buildWhen: (previous, current) {
         // Ne reconstruire que pour les états qui affectent l'affichage
@@ -161,10 +161,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
         return Scaffold(
           backgroundColor: AppTheme.background,
+          appBar: _buildHeader(context),
           body: SafeArea(
             child: Column(
               children: [
-                _buildHeader(context),
                 Expanded(
                   child: Form(
                     key: _formKey,
@@ -194,22 +194,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 20, 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            AppLocalizations.of(context)!.profile_editTitle,
-            style: AppTheme.headlineMedium,
-          ),
-        ],
-      ),
+  PreferredSizeWidget _buildHeader(BuildContext context) {
+    return GradientAppBar(
+      title: AppLocalizations.of(context)!.profile_editTitle,
+      image: PromoImages.pencil,
+      colors: PromoGradients.teal,
     );
   }
 

@@ -38,6 +38,14 @@ class WorkerStripeService {
   }
 
   /// Obtenir la configuration des commissions
+  /// Parts et compensations d'annulation pas encore versees au deneigeur
+  /// (compte de paiement a configurer, virement a refaire, contestation).
+  Future<List<Map<String, dynamic>>> getPendingPayouts() async {
+    final response = await _dio.get('/payments/payouts/pending');
+    final List<dynamic> payouts = response.data['pendingPayouts'] ?? [];
+    return payouts.cast<Map<String, dynamic>>();
+  }
+
   Future<Map<String, dynamic>> getFeeConfig() async {
     final response = await _dio.get('/stripe-connect/fee-config');
     return response.data;

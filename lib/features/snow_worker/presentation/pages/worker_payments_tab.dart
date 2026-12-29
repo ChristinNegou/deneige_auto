@@ -9,6 +9,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../data/services/worker_stripe_service.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Paiements du deneigeur : etat de son compte Stripe, solde et versements
 /// recus. La configuration se fait chez Stripe ; l'ecran se met a jour au
@@ -33,6 +35,7 @@ class _WorkerPaymentsTabState extends State<WorkerPaymentsTab>
   double _available = 0;
   double _pendingBalance = 0;
   List<Map<String, dynamic>> _transfers = const [];
+  List<Map<String, dynamic>> _upcoming = const [];
 
   @override
   bool get wantKeepAlive => true;
@@ -103,9 +106,16 @@ class _WorkerPaymentsTabState extends State<WorkerPaymentsTab>
         transfers = results[1] as List<Map<String, dynamic>>;
       }
 
+      // Ce qui reste a lui verser, avec ou sans compte : un echec ici ne doit
+      // pas cacher le reste de l'ecran
+      final upcoming = await _stripe
+          .getPendingPayouts()
+          .catchError((_) => <Map<String, dynamic>>[]);
+
       if (!mounted) return;
       setState(() {
         _account = account;
+        _upcoming = upcoming;
         _available = available;
         _pendingBalance = pending;
         _transfers = transfers;
@@ -150,33 +160,55 @@ class _WorkerPaymentsTabState extends State<WorkerPaymentsTab>
     }
 
     return SafeArea(
+      top: false,
       child: RefreshIndicator(
         color: AppTheme.primary,
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          padding: const EdgeInsets.only(bottom: 32),
           children: [
-            Text(l10n.worker_payments, style: AppTheme.headlineLarge),
-            const SizedBox(height: 16),
-            if (_error != null)
-              _ErrorCard(message: _error!, onRetry: _load)
-            else ...[
-              if (_account == _AccountState.active) ...[
-                _buildBalance(l10n),
-                const SizedBox(height: 16),
-              ],
-              _buildAccountCard(l10n),
-              if (_account == _AccountState.active) ...[
-                const SizedBox(height: 24),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 8),
-                  child: Text(l10n.paymentsW_transfers,
-                      style: AppTheme.headlineSmall),
-                ),
-                _buildTransfers(l10n),
-              ],
-            ],
+            GradientAppBar(
+              compact: true,
+              title: l10n.worker_payments,
+              image: PromoImages.bank,
+              colors: PromoGradients.ember,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_error != null)
+                    _ErrorCard(message: _error!, onRetry: _load)
+                  else ...[
+                    if (_account == _AccountState.active) ...[
+                      _buildBalance(l10n),
+                      const SizedBox(height: 16),
+                    ],
+                    _buildAccountCard(l10n),
+                    if (_upcoming.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text(l10n.paymentsW_upcoming,
+                            style: AppTheme.headlineSmall),
+                      ),
+                      _buildUpcoming(l10n),
+                    ],
+                    if (_account == _AccountState.active) ...[
+                      const SizedBox(height: 24),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text(l10n.paymentsW_transfers,
+                            style: AppTheme.headlineSmall),
+                      ),
+                      _buildTransfers(l10n),
+                    ],
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -264,6 +296,74 @@ class _WorkerPaymentsTabState extends State<WorkerPaymentsTab>
           Text(text, style: AppTheme.bodySmall),
           const SizedBox(height: 16),
           action,
+        ],
+      ),
+    );
+  }
+
+  /// Parts et compensations d'annulation pas encore versees.
+  Widget _buildUpcoming(AppLocalizations l10n) {
+    final locale = Localizations.localeOf(context).toString();
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
+        border: Border.all(color: AppTheme.border.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < _upcoming.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: AppTheme.divider),
+            _buildUpcomingRow(l10n, _upcoming[i], locale),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUpcomingRow(
+      AppLocalizations l10n, Map<String, dynamic> item, String locale) {
+    final isCompensation = item['type'] == 'cancellation_compensation';
+    final date =
+        DateTime.tryParse('${item['completedAt'] ?? item['cancelledAt'] ?? ''}')
+            ?.toLocal();
+    final waiting = switch (item['status']) {
+      'pending_account' => l10n.paymentsW_waitingAccount,
+      'held' => l10n.paymentsW_waitingHeld,
+      _ => l10n.paymentsW_waitingPayout,
+    };
+    final subtitle = [
+      if (date != null)
+        toBeginningOfSentenceCase(DateFormat.yMMMd(locale).format(date)),
+      waiting,
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isCompensation
+                      ? l10n.paymentsW_upcomingCompensation
+                      : l10n.paymentsW_upcomingJob,
+                  style: AppTheme.bodyMedium,
+                ),
+                const SizedBox(height: 2),
+                Text(subtitle, style: AppTheme.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            formatMoney(
+                context, (item['expectedAmount'] as num?)?.toDouble() ?? 0),
+            style: AppTheme.labelLarge
+                .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+          ),
         ],
       ),
     );

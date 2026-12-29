@@ -11,7 +11,14 @@ abstract class VerificationEvent extends Equatable {
 }
 
 class LoadVerificationStatus extends VerificationEvent {
-  const LoadVerificationStatus();
+  /// Rechargement en arriere-plan : garde l'etat affiche pendant la requete
+  /// et en cas d'echec (pas de clignotement ni d'erreur a l'ecran).
+  final bool silent;
+
+  const LoadVerificationStatus({this.silent = false});
+
+  @override
+  List<Object?> get props => [silent];
 }
 
 /// Événement de soumission des documents de vérification (pièce d'identité + selfie).

@@ -181,6 +181,23 @@ class _CancelReservationSheetState extends State<_CancelReservationSheet> {
 
     if (!r.isPaid) return [_line(l10n.cancel_notPaid)];
 
+    // Heure limite passee sans que le travail ait commence : gratuit, comme
+    // l'expiration automatique (regle du serveur)
+    final workerLate = (r.status == ReservationStatus.assigned ||
+            r.status == ReservationStatus.enRoute) &&
+        r.workerId != null &&
+        r.deadlineTime != null &&
+        !r.deadlineTime!.isAfter(DateTime.now());
+    if (workerLate) {
+      return [
+        _line(l10n.cancel_refundFull(money.format(total)), strong: true),
+        const SizedBox(height: 6),
+        _line(l10n.cancel_workerLate),
+        const SizedBox(height: 6),
+        _line(l10n.cancel_refundDelay),
+      ];
+    }
+
     switch (r.status) {
       case ReservationStatus.pending:
       case ReservationStatus.assigned:

@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/entities/parking_spot.dart';
+import '../../domain/entities/reservation.dart';
 import '../../../../core/config/app_config.dart';
 
 /// Pourquoi la position GPS n'a pas pu etre obtenue.
@@ -47,6 +48,15 @@ class NewReservationState extends Equatable {
   final String? locationError;
   final LocationIssue? locationIssue;
 
+  /// Dernieres reservations reutilisables (vehicule + adresse distincts).
+  final List<Reservation> recentReservations;
+
+  /// Reservation reprise pour pre-remplir le parcours.
+  final String? reusedFromId;
+
+  /// Le vehicule de la reservation reprise n'existe plus.
+  final bool reuseVehicleMissing;
+
   const NewReservationState({
     this.currentStep = 0,
     this.selectedVehicle,
@@ -73,6 +83,9 @@ class NewReservationState extends Equatable {
     this.needsManualAddress = false,
     this.locationError,
     this.locationIssue,
+    this.recentReservations = const [],
+    this.reusedFromId,
+    this.reuseVehicleMissing = false,
   });
 
   bool get hasValidLocation =>
@@ -100,8 +113,7 @@ class NewReservationState extends Equatable {
 
   // Step 3: Date/Heure (anciennement step2)
   bool get canProceedStep3 {
-    return departureDateTime != null &&
-        _validateDateTime(departureDateTime) == null;
+    return departureDateTime != null && _isValidDateTime(departureDateTime);
   }
 
   // Step 4: Options (anciennement step3)
@@ -116,25 +128,17 @@ class NewReservationState extends Equatable {
         calculatedPrice != null;
   }
 
-  String? _validateDateTime(DateTime? dateTime) {
-    if (dateTime == null) return 'Date requise';
-
+  /// Meme fenetre que le serveur : au moins [AppConfig.minReservationTimeMinutes]
+  /// minutes a l'avance, au plus [AppConfig.maxBookingDays] jours.
+  bool _isValidDateTime(DateTime? dateTime) {
+    if (dateTime == null) return false;
     final now = DateTime.now();
     final minTime =
         now.add(Duration(minutes: AppConfig.minReservationTimeMinutes));
-
-    if (dateTime.isBefore(minTime)) {
-      return 'Le départ doit être dans au moins ${AppConfig.minReservationTimeMinutes} minutes';
-    }
-
-    final maxTime = now.add(const Duration(days: 30));
-    if (dateTime.isAfter(maxTime)) {
-      return 'Le départ ne peut pas être dans plus de 30 jours';
-    }
-
+    final maxTime = now.add(Duration(days: AppConfig.maxBookingDays));
     // Toutes les heures sont permises : un client peut partir tres tot
     // (ou tard) et avoir besoin que sa voiture soit deneigee avant.
-    return null;
+    return !dateTime.isBefore(minTime) && !dateTime.isAfter(maxTime);
   }
 
   NewReservationState copyWith({
@@ -169,6 +173,9 @@ class NewReservationState extends Equatable {
     LocationIssue? locationIssue,
     // Efface la position et l'adresse (l'adresse saisie a change).
     bool clearLocation = false,
+    List<Reservation>? recentReservations,
+    String? reusedFromId,
+    bool? reuseVehicleMissing,
   }) {
     return NewReservationState(
       currentStep: currentStep ?? this.currentStep,
@@ -203,6 +210,9 @@ class NewReservationState extends Equatable {
       needsManualAddress: needsManualAddress ?? this.needsManualAddress,
       locationError: locationError,
       locationIssue: locationIssue,
+      recentReservations: recentReservations ?? this.recentReservations,
+      reusedFromId: reusedFromId ?? this.reusedFromId,
+      reuseVehicleMissing: reuseVehicleMissing ?? this.reuseVehicleMissing,
     );
   }
 
@@ -233,6 +243,9 @@ class NewReservationState extends Equatable {
         needsManualAddress,
         locationIssue,
         locationError,
+        recentReservations,
+        reusedFromId,
+        reuseVehicleMissing,
       ];
 }
 

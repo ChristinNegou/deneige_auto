@@ -5,6 +5,8 @@ import '../bloc/ai_chat_bloc.dart';
 import '../widgets/ai_chat_bubble.dart';
 import '../widgets/ai_typing_indicator.dart';
 import '../widgets/ai_quick_actions.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Page principale du chat avec l'assistant IA
 class AIChatPage extends StatefulWidget {
@@ -60,14 +62,10 @@ class _AIChatPageState extends State<AIChatPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            const Icon(Icons.smart_toy, size: 24),
-            const SizedBox(width: 8),
-            Text(AppLocalizations.of(context)!.aiChat_title),
-          ],
-        ),
+      appBar: GradientAppBar(
+        title: AppLocalizations.of(context)!.aiChat_title,
+        image: PromoImages.robot,
+        colors: PromoGradients.violet,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),

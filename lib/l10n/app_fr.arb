@@ -22,6 +22,7 @@
   "common_today": "Aujourd'hui",
   "common_yesterday": "Hier",
   "common_earlier": "Plus tôt",
+  "common_last7Days": "7 derniers jours",
   "common_details": "Détails",
   "common_email": "Email",
   "common_phone": "Téléphone",
@@ -72,18 +73,39 @@
   "register_acceptTerms": "Veuillez accepter les conditions d'utilisation et la politique de confidentialité",
   "register_hasAccount": "Vous avez déjà un compte ? ",
   "registerFlow_step": "{current}/{total}",
-  "@registerFlow_step": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
+  "@registerFlow_step": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "registerFlow_nameTitle": "Comment vous appelez-vous ?",
   "registerFlow_nameHelpClient": "C'est le nom que verra votre déneigeur.",
   "registerFlow_nameHelpWorker": "C'est le nom que verront vos clients.",
   "registerFlow_nameTooShort": "Le prénom et le nom doivent avoir au moins 2 lettres.",
   "registerFlow_birthTitle": "Quelle est votre date de naissance ?",
   "registerFlow_birthHelp": "Vous devez avoir au moins {age} ans.",
-  "@registerFlow_birthHelp": {"placeholders": {"age": {"type": "int"}}},
+  "@registerFlow_birthHelp": {
+    "placeholders": {
+      "age": {
+        "type": "int"
+      }
+    }
+  },
   "registerFlow_birthHint": "JJ/MM/AAAA",
   "registerFlow_birthInvalid": "Cette date n'existe pas. Utilisez le format JJ/MM/AAAA.",
   "registerFlow_birthTooYoung": "Vous devez avoir au moins {age} ans pour créer un compte.",
-  "@registerFlow_birthTooYoung": {"placeholders": {"age": {"type": "int"}}},
+  "@registerFlow_birthTooYoung": {
+    "placeholders": {
+      "age": {
+        "type": "int"
+      }
+    }
+  },
   "registerFlow_emailTitle": "Quelle est votre adresse courriel ?",
   "registerFlow_emailHelp": "Elle vous servira à vous connecter et à récupérer votre compte.",
   "registerFlow_phoneTitle": "Quel est votre numéro de téléphone ?",
@@ -155,6 +177,13 @@
   "notifications_unreadSingular": "notification non lue",
   "notifications_unreadPlural": "notifications non lues",
   "notifications_settings": "Paramètres de notification",
+  "notifications_filterAll": "Toutes",
+  "notifications_filterUnread": "Non lues",
+  "notifications_catReservations": "Réservations",
+  "notifications_catPayments": "Paiements",
+  "notifications_catMessages": "Messages",
+  "notifications_catOther": "Autres",
+  "notifications_emptyFilter": "Rien dans cette catégorie pour le moment",
   "reservation_myReservations": "Mes réservations",
   "reservation_empty": "Aucune réservation",
   "reservation_emptySubtitle": "Commencez par créer votre première réservation",
@@ -228,11 +257,33 @@
   "reservation_cancelReservation": "Annuler la réservation",
   "cancel_title": "Annuler cette réservation ?",
   "cancel_refundFull": "Vous serez remboursé de {amount} au complet.",
-  "@cancel_refundFull": {"placeholders": {"amount": {"type": "String"}}},
+  "@cancel_refundFull": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "cancel_refundPartial": "Le déneigeur est en route : {fee} est retenu (50 %). Vous serez remboursé de {refund}.",
-  "@cancel_refundPartial": {"placeholders": {"fee": {"type": "String"}, "refund": {"type": "String"}}},
+  "@cancel_refundPartial": {
+    "placeholders": {
+      "fee": {
+        "type": "String"
+      },
+      "refund": {
+        "type": "String"
+      }
+    }
+  },
   "cancel_refundNone": "Le travail a commencé : les {amount} payés ne sont pas remboursés.",
-  "@cancel_refundNone": {"placeholders": {"amount": {"type": "String"}}},
+  "@cancel_refundNone": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel_workerLate": "Le déneigeur n’est pas arrivé avant l’heure limite : aucuns frais ne sont retenus.",
   "cancel_notPaid": "Aucun montant n’a été prélevé pour cette réservation.",
   "cancel_refundDelay": "Le remboursement apparaît sur votre carte sous 5 à 10 jours ouvrables.",
   "cancel_reasonLabel": "Pourquoi annulez-vous ? (facultatif)",
@@ -244,7 +295,13 @@
   "cancel_keep": "Garder ma réservation",
   "cancel_done": "Réservation annulée.",
   "cancel_doneRefund": "Réservation annulée. Remboursement de {amount} en cours.",
-  "@cancel_doneRefund": {"placeholders": {"amount": {"type": "String"}}},
+  "@cancel_doneRefund": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "reservation_phoneUnavailable": "Numéro de téléphone non disponible",
   "reservation_noShowReported": "Signalement envoyé",
   "reservation_reportNoShow": "Signaler un no-show",
@@ -463,6 +520,11 @@
   "worker_client": "Client",
   "worker_googleMaps": "Google Maps",
   "worker_waze": "Waze",
+  "worker_directions": "Itinéraire",
+  "worker_directionsOpenWith": "Ouvrir avec",
+  "worker_directionsUnavailable": "Aucune application de cartes trouvée sur ce téléphone.",
+  "worker_appleMaps": "Plans",
+  "worker_chatAcceptFirst": "Acceptez d'abord ce job pour pouvoir écrire au client.",
   "worker_service": "Service",
   "worker_snowRemoval": "Déneigement",
   "worker_options": "Options:",
@@ -510,34 +572,91 @@
   "dispute_resolved": "Résolus",
   "dispute_details": "Détails du litige",
   "disputeD_openedOn": "Ouvert le {date}",
-  "@disputeD_openedOn": {"placeholders": {"date": {"type": "String"}}},
+  "@disputeD_openedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_yourTurn": "Votre réponse est attendue avant le {date}.",
-  "@disputeD_yourTurn": {"placeholders": {"date": {"type": "String"}}},
+  "@disputeD_yourTurn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_yourTurnLate": "Le délai de réponse est dépassé : l’équipe décidera sans votre version.",
   "disputeD_complaint": "La plainte",
   "disputeD_filedBy": "Signalée par {name}",
-  "@disputeD_filedBy": {"placeholders": {"name": {"type": "String"}}},
+  "@disputeD_filedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_claimed": "Montant réclamé : {amount}",
-  "@disputeD_claimed": {"placeholders": {"amount": {"type": "String"}}},
+  "@disputeD_claimed": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_response": "La réponse",
   "disputeD_waitingResponse": "En attente de la réponse de l’autre partie, au plus tard le {date}.",
-  "@disputeD_waitingResponse": {"placeholders": {"date": {"type": "String"}}},
+  "@disputeD_waitingResponse": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "disputeD_noResponse": "Pas de réponse.",
   "disputeD_underReview": "Notre équipe examine les deux versions. Vous serez notifié de la décision.",
   "disputeD_forYou": "En votre faveur",
   "disputeD_againstYou": "En faveur de l’autre partie",
   "disputeD_refund": "Remboursement : {amount}",
-  "@disputeD_refund": {"placeholders": {"amount": {"type": "String"}}},
+  "@disputeD_refund": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "disputeR_intro": "Expliquez ce que vous avez fait. L’équipe lira les deux versions avant de décider.",
   "disputeR_deadline": "À envoyer avant le {date}.",
-  "@disputeR_deadline": {"placeholders": {"date": {"type": "String"}}},
+  "@disputeR_deadline": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "disputeR_photosHelp": "Photos du travail fait (vitres, roues, contour du véhicule…). Jusqu’à {max}.",
-  "@disputeR_photosHelp": {"placeholders": {"max": {"type": "int"}}},
+  "@disputeR_photosHelp": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "disputeR_addPhoto": "Ajouter une photo",
   "disputeR_sending": "Envoi en cours…",
   "disputeR_sent": "Réponse envoyée. Vous serez notifié de la décision.",
   "disputeR_minChars": "{count} caractères minimum ({current}/{count})",
-  "@disputeR_minChars": {"placeholders": {"count": {"type": "int"}, "current": {"type": "int"}}},
+  "@disputeR_minChars": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "current": {
+        "type": "int"
+      }
+    }
+  },
   "dispute_decision": "Décision",
   "dispute_noResponse": "Aucune réponse",
   "dispute_recommendedDecision": "Décision recommandée",
@@ -550,8 +669,6 @@
   "dispute_createError": "Erreur lors de la création du litige",
   "dispute_created": "Litige créé",
   "dispute_describeRequired": "Veuillez décrire le problème",
-  "dispute_amountExceedsPaid": "Le montant ne peut pas dépasser le prix payé",
-  "dispute_amountMustBePositive": "Le montant doit être positif",
   "dispute_respondTitle": "Répondre au litige",
   "dispute_yourResponse": "Votre réponse",
   "dispute_deadlineExpired": "Délai dépassé",
@@ -605,7 +722,7 @@
   "clientHome_ratingThanks": "Merci pour votre évaluation!",
   "clientHome_ratingError": "Impossible d'envoyer l'évaluation. Veuillez réessayer.",
   "clientHome_tipError": "Impossible d'envoyer le pourboire. Veuillez réessayer.",
-  "clientHome_tipSent": "Pourboire de {amount}$ envoyé à {name}",
+  "clientHome_tipSent": "Pourboire de {amount} envoyé à {name}",
   "@clientHome_tipSent": {
     "placeholders": {
       "amount": {
@@ -638,14 +755,20 @@
   "worker_hiddenJobsEquipment": "{count, plural, =1{1 travail à proximité demande de l'équipement que vous n'avez pas : {equipment}} other{{count} travaux à proximité demandent de l'équipement que vous n'avez pas : {equipment}}}",
   "@worker_hiddenJobsEquipment": {
     "placeholders": {
-      "count": {"type": "int"},
-      "equipment": {"type": "String"}
+      "count": {
+        "type": "int"
+      },
+      "equipment": {
+        "type": "String"
+      }
     }
   },
   "reservation_deadline": "À terminer avant {time}",
   "@reservation_deadline": {
     "placeholders": {
-      "time": {"type": "String"}
+      "time": {
+        "type": "String"
+      }
     }
   },
   "reservation_stepVehicle": "Véhicule et emplacement",
@@ -656,12 +779,24 @@
   "reservation_stepCounter": "Étape {current} sur {total}",
   "@reservation_stepCounter": {
     "placeholders": {
-      "current": {"type": "int"},
-      "total": {"type": "int"}
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "clientHome_heroTitle": "Votre voiture déneigée avant votre départ.",
   "clientHome_heroCta": "Réserver un déneigement",
+  "clientHome_promo1Subtitle": "Un déneigeur près de chez vous s'en occupe.",
+  "clientHome_promo2Title": "Prête 30 min avant votre départ.",
+  "clientHome_promo2Subtitle": "Réservez jusqu'à 31 jours à l'avance.",
+  "clientHome_promo3Title": "Paiement sécurisé par carte.",
+  "clientHome_promo3Subtitle": "Remboursé si ce n'est pas fait à temps.",
+  "clientHome_promoCta": "Réserver",
+  "clientHome_promo4Title": "Des déneigeurs vérifiés.",
+  "clientHome_promo4Subtitle": "Pièce d'identité contrôlée et notes des clients.",
   "clientHome_shortcuts": "Raccourcis",
   "weather_snowDepthValue": "{depth} cm au sol",
   "@weather_snowDepthValue": {
@@ -679,7 +814,6 @@
   "dispute_imageLoadError": "Impossible de charger l'image",
   "dispute_addPhoto": "Ajouter une photo",
   "dispute_chooseFromGallery": "Choisir depuis la galerie",
-  "dispute_claimedAmountOptional": "Montant réclamé (optionnel)",
   "dispute_photosEvidence": "Photos (preuves)",
   "dispute_workerNameLabel": "Déneigeur: {name}",
   "@dispute_workerNameLabel": {
@@ -691,7 +825,6 @@
   },
   "dispute_describeInDetail": "Décrivez le problème en détail...",
   "dispute_descriptionTooShort": "Description trop courte (minimum 20 caractères)",
-  "dispute_invalidAmount": "Montant invalide",
   "dispute_submit": "Soumettre le litige",
   "dispute_submitSuccess": "Votre litige a été soumis avec succès. Notre équipe va l'examiner et vous tiendra informé de l'avancement.",
   "dispute_workerResponseDeadline": "Le déneigeur a 48h pour répondre à votre plainte.",
@@ -931,6 +1064,9 @@
   "support_subjectQuestion": "Question",
   "support_subjectSuggestion": "Suggestion",
   "support_subjectOther": "Autre",
+  "support_myRequests": "Mes demandes",
+  "support_myRequestsEmpty": "Vous n’avez encore envoyé aucune demande au support.",
+  "support_teamReply": "Réponse du support",
   "support_statusPending": "En attente",
   "support_statusInProgress": "En cours",
   "support_statusResolved": "Résolu",
@@ -955,7 +1091,7 @@
   "faq_q7": "Comment faire une réservation?",
   "faq_a7": "1. Ouvrez l'application et appuyez sur \"Nouvelle réservation\"\n2. Sélectionnez votre véhicule ou ajoutez-en un nouveau\n3. Indiquez l'emplacement du véhicule\n4. Choisissez la date et l'heure\n5. Sélectionnez les options souhaitées\n6. Confirmez et payez",
   "faq_q8": "Puis-je annuler ma réservation?",
-  "faq_a8": "Oui. Le montant remboursé dépend de l'avancement du travail :\n• Tant que le déneigeur n'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement",
+  "faq_a8": "Oui. Le montant remboursé dépend de l'avancement du travail :\n• Tant que le déneigeur n'est pas en route : remboursement complet\n• Déneigeur en route : remboursement de 50 %\n• Travail commencé : aucun remboursement\n• Déneigeur pas arrivé avant l'heure limite (travail non commencé) : remboursement complet",
   "faq_q9": "Comment savoir quand le déneigeur arrive?",
   "faq_a9": "Vous recevrez une notification push lorsque le déneigeur sera en route vers votre véhicule. Vous pouvez également suivre sa position en temps réel sur la carte dans l'application.",
   "faq_q10": "Que faire si le déneigeur ne trouve pas mon véhicule?",
@@ -971,7 +1107,7 @@
   "faq_q15": "Que faire si le déneigeur n'est pas venu?",
   "faq_a15": "Si le déneigeur assigné n'est pas venu à l'heure prévue, vous pouvez signaler un \"no-show\" directement depuis les détails de la réservation. Le bouton \"Signaler un no-show\" apparaît 30 minutes après l'heure de départ prévue. Si le no-show est confirmé, vous serez remboursé intégralement.",
   "faq_q16": "Comment créer un litige?",
-  "faq_a16": "Pour créer un litige:\n1. Allez dans Profil > Mes litiges > Créer un litige\n2. Sélectionnez la réservation concernée\n3. Choisissez le type de problème (travail incomplet, qualité insuffisante, dommage, etc.)\n4. Décrivez la situation en détail\n5. Ajoutez des photos comme preuves\n6. Indiquez le montant réclamé si applicable\n7. Soumettez votre litige",
+  "faq_a16": "Pour créer un litige:\n1. Allez dans Profil > Mes litiges > Créer un litige\n2. Sélectionnez la réservation concernée\n3. Choisissez le type de problème (travail incomplet, qualité insuffisante, dommage, etc.)\n4. Décrivez la situation en détail\n5. Ajoutez des photos comme preuves\n6. Soumettez votre litige",
   "faq_q17": "Quels types de litiges puis-je signaler?",
   "faq_a17": "Vous pouvez signaler plusieurs types de problèmes:\n• Déneigeur non venu (no-show)\n• Travail incomplet\n• Qualité insuffisante\n• Retard important\n• Dommage causé à votre véhicule\n• Mauvais emplacement déneigé\n• Surfacturation\n• Comportement inapproprié\n• Autre problème",
   "faq_q18": "Comment ajouter des preuves à mon litige?",
@@ -985,7 +1121,7 @@
   "faq_q22": "Puis-je faire appel d'une décision?",
   "faq_a22": "Oui, si vous n'êtes pas satisfait de la décision prise, vous pouvez faire appel dans les 7 jours suivant la résolution. Allez dans les détails du litige et appuyez sur \"Faire appel\". Expliquez pourquoi vous contestez la décision.",
   "faq_q23": "Comment sont traités les remboursements suite à un litige?",
-  "faq_a23": "Si le litige est résolu en votre faveur, le remboursement est automatiquement traité sur votre méthode de paiement originale. Le délai est généralement de 3-5 jours ouvrables selon votre banque.",
+  "faq_a23": "Si le litige est résolu en votre faveur, le remboursement est automatiquement traité sur votre méthode de paiement originale. Le délai est généralement de 5 à 10 jours ouvrables selon votre banque.",
   "faq_q24": "Comment modifier mes informations personnelles?",
   "faq_a24": "Allez dans Profil > Modifier le profil pour changer votre nom, numéro de téléphone ou photo de profil.",
   "faq_q25": "Comment ajouter ou supprimer un véhicule?",
@@ -1013,7 +1149,7 @@
   "wfaq_q9": "Comment annuler un job accepté?",
   "wfaq_a9": "Allez dans les détails du job et appuyez sur \"Annuler\", avec une raison. Le job est proposé à un autre déneigeur, ou le client est remboursé s'il est trop tard. Chaque annulation compte dans votre fiabilité : 1 point avant d'être en route, 2 points ensuite, 3 points pour un job jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).",
   "wfaq_q10": "Que faire si je ne trouve pas le véhicule?",
-  "wfaq_a10": "Utilisez la messagerie intégrée pour contacter le client. Si le véhicule est introuvable après 15 minutes et sans réponse du client, vous pouvez signaler le problème et annuler le job sans pénalité.",
+  "wfaq_a10": "Utilisez la messagerie intégrée pour contacter le client. Si le véhicule reste introuvable et que le client ne répond pas, annulez avec la raison « Véhicule introuvable » (possible 15 minutes après être parti) : aucune pénalité, vous recevez votre compensation et un litige est ouvert pour vérification. Le client peut le contester.",
   "wfaq_q11": "Comment signaler un problème avec un job?",
   "wfaq_a11": "Dans les détails du job, appuyez sur \"Signaler un problème\". Décrivez la situation et ajoutez des photos si nécessaire. Notre équipe examinera votre signalement rapidement.",
   "wfaq_q12": "Comment suis-je payé?",
@@ -1039,7 +1175,7 @@
   "wfaq_q22": "Quelles sont les conséquences d'un litige contre moi?",
   "wfaq_a22": "Les conséquences dépendent de la décision et de votre historique:\n• Premier avertissement: notification\n• Récidive: suspension temporaire (3-7 jours)\n• Problèmes répétés: suspension prolongée (30 jours)\n• Cas graves: exclusion permanente\n\nMaintenez un bon service pour éviter les litiges.",
   "wfaq_q23": "Comment contester une décision défavorable?",
-  "wfaq_a23": "Si vous n'êtes pas d'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 7 jours. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.",
+  "wfaq_a23": "Si vous n'êtes pas d'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 72 heures suivant la décision. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.",
   "wfaq_q24": "Comment signaler un client problématique?",
   "wfaq_a24": "Si un client est abusif, introuvable malgré vos efforts, ou fait de fausses réclamations, vous pouvez le signaler dans les détails du job. Notre équipe examinera la situation et pourra sanctionner le client si nécessaire.",
   "wfaq_q25": "Mon paiement est-il affecté pendant un litige?",
@@ -1153,7 +1289,7 @@
       }
     }
   },
-  "resDetail_tipSent": "Merci! Pourboire de {amount}$ envoyé",
+  "resDetail_tipSent": "Merci ! Pourboire de {amount} envoyé",
   "@resDetail_tipSent": {
     "placeholders": {
       "amount": {
@@ -1170,6 +1306,7 @@
   "activities_emptyCompletedSubtitle": "Vos déneigements terminés apparaîtront ici",
   "activities_emptyInProgressSubtitle": "Vos déneigements en cours apparaîtront ici",
   "activities_total": "Total",
+  "activities_allVehicles": "Tous les véhicules",
   "reservationSuccess_title": "Réservation confirmée",
   "reservationSuccess_reservationNumber": "Numéro de réservation",
   "reservationSuccess_nextSteps": "Prochaines étapes",
@@ -1178,7 +1315,13 @@
   "reservationSuccess_step3": "Vous recevez une photo du travail terminé.",
   "reservationSuccess_backToHome": "Retour à l'accueil",
   "payment_forReservation": "Déneigement du {date}",
-  "@payment_forReservation": {"placeholders": {"date": {"type": "String"}}},
+  "@payment_forReservation": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "payment_processing": "Paiement en cours…",
   "payment_confirmingReservation": "Confirmation de votre réservation…",
   "payment_declinedTitle": "Paiement refusé",
@@ -1186,11 +1329,18 @@
   "payment_declinedGeneric": "La banque a refusé le paiement.",
   "payment_expiredCard": "Carte expirée",
   "payment_creationFailedTitle": "Réservation non enregistrée",
-  "payment_creationFailedHelp": "Si un montant a été prélevé sans être remboursé, contactez le support : nous réglerons la situation.",
+  "payment_creationFailedHelp": "Votre paiement n’est pas perdu : réessayez sans repayer. Si la réservation ne peut pas être enregistrée, vous êtes remboursé en entier automatiquement dans l’heure (5 à 10 jours ouvrables pour le voir sur votre carte).",
+  "payment_retryCreation": "Réessayer sans repayer",
   "payment_contactSupport": "Contacter le support",
   "payment_backToSummary": "Retour au récapitulatif",
   "reservationSuccess_paid": "Paiement de {amount} accepté.",
-  "@reservationSuccess_paid": {"placeholders": {"amount": {"type": "String"}}},
+  "@reservationSuccess_paid": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "reservationSuccess_viewReservation": "Voir ma réservation",
   "reservationSuccess_departure": "Départ",
   "reservationSuccess_readyBy": "Prêt avant",
@@ -1229,14 +1379,32 @@
   "step3_otherDate": "Autre date",
   "step3_timeHelp": "L’heure à laquelle vous partez. Le déneigement sera terminé avant.",
   "step3_readyBy": "Véhicule prêt avant {time}",
-  "@step3_readyBy": {"placeholders": {"time": {"type": "String"}}},
+  "@step3_readyBy": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "step3_tooSoon": "Choisissez une heure de départ au moins {minutes} min à l’avance.",
-  "@step3_tooSoon": {"placeholders": {"minutes": {"type": "int"}}},
+  "@step3_tooSoon": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "step4_additionalOptions": "Options supplémentaires",
   "step4_snowDepth": "Quantité de neige",
   "step4_optionsHelp": "Facultatif. Le déneigement du véhicule est toujours inclus.",
   "step4_moreOptions": "Plus d’options ({count})",
-  "@step4_moreOptions": {"placeholders": {"count": {"type": "int"}}},
+  "@step4_moreOptions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "step4_fewerOptions": "Moins d’options",
   "step4_snowHelp": "Facultatif. Aide le déneigeur à prévoir le bon équipement.",
   "snow_unknown": "Je ne sais pas",
@@ -1509,6 +1677,9 @@
   "worker_cancelJobQuestion": "Annuler le job?",
   "worker_cancelReasonEquipmentFailure": "Équipement défaillant",
   "worker_cancelReasonEquipmentFailureDesc": "Mon équipement de déneigement est défaillant",
+  "worker_cancelReasonVehicleNotFound": "Véhicule introuvable",
+  "worker_cancelReasonVehicleNotFoundDesc": "Je suis sur place, le véhicule n’y est pas et le client ne répond pas",
+  "worker_cancelVehicleNotFoundInfo": "Sans pénalité : le client paie les frais d’annulation et vous recevez votre compensation. Possible 15 minutes après être parti. Un litige est ouvert pour vérification et le client peut le contester.",
   "worker_cancelReasonFamilyEmergency": "Urgence familiale",
   "worker_cancelReasonFamilyEmergencyDesc": "J'ai une urgence familiale",
   "worker_cancelReasonLabel": "Raison de l'annulation:",
@@ -1708,37 +1879,36 @@
   "chat_yesterday": "Hier",
   "step1_freeLocationHint": "Ex: Devant le bâtiment A...",
   "step1_spotNumberHint": "Ex: P32, A-15, 205...",
-
   "worker_greetingName": "Bonjour, {name}",
   "@worker_greetingName": {
     "placeholders": {
-      "name": { "type": "String" }
+      "name": {
+        "type": "String"
+      }
     }
   },
-
-
-
   "worker_activeCount": "{count} actif{count, plural, =1{} other{s}}",
   "@worker_activeCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "worker_jobCount": "{count} job{count, plural, =1{} other{s}}",
   "@worker_jobCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
-
   "worker_statusAvailable": "Disponible",
   "worker_statusAssigned": "Assigné",
   "worker_statusEnRoute": "En route",
   "worker_statusInProgress": "En cours",
   "worker_statusCompleted": "Terminé",
   "worker_statusCancelled": "Annulé",
-
-
   "worker_serviceWindows": "Vitres",
   "worker_serviceDoors": "Portes",
   "worker_serviceWheels": "Roues",
@@ -1747,7 +1917,6 @@
   "worker_serviceLights": "Phares",
   "worker_servicePerimeter": "Périmètre",
   "worker_serviceExhaustShort": "Échapp.",
-
   "worker_acceptLabel": "ACCEPTER",
   "worker_passLabel": "PASSER",
   "worker_accepting": "Acceptation...",
@@ -1759,35 +1928,46 @@
   "worker_distanceAndTime": "{km} km • ~{min} min",
   "@worker_distanceAndTime": {
     "placeholders": {
-      "km": { "type": "String" },
-      "min": { "type": "String" }
+      "km": {
+        "type": "String"
+      },
+      "min": {
+        "type": "String"
+      }
     }
   },
   "worker_dateAtTime": "{date} à {time}",
   "@worker_dateAtTime": {
     "placeholders": {
-      "date": { "type": "String" },
-      "time": { "type": "String" }
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
     }
   },
-
   "worker_verificationOngoing": "Verification en cours",
   "worker_verificationOngoingSubtitle": "Vos documents sont en cours d'analyse. Vous serez notifié une fois la vérification terminée.",
   "worker_verificationRejectedSubtitle": "Vos documents n'ont pas été approuvés. Veuillez resoumettre des documents valides.",
   "worker_verificationExpiredSubtitle": "Votre vérification a expiré. Veuillez resoumettre vos documents.",
   "worker_verificationRequiredSubtitle": "Vérifiez votre identité pour pouvoir accepter des jobs de déneigement.",
   "worker_verificationRequiredForJobs": "Vérifiez votre identité pour accepter des jobs.",
-
   "worker_retryLabel": "Réessayer",
-
   "worker_notifUrgentJob": "🚨 JOB URGENT!",
   "worker_notifNewJobAvailable": "📍 Nouveau job disponible",
   "worker_notifNewJobBody": "{address} - {price}$ - {distance} km",
   "@worker_notifNewJobBody": {
     "placeholders": {
-      "address": { "type": "String" },
-      "price": { "type": "String" },
-      "distance": { "type": "String" }
+      "address": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      },
+      "distance": {
+        "type": "String"
+      }
     }
   },
   "worker_notifUrgentJobsAvailable": "🚨 Nouveaux jobs urgents!",
@@ -1795,32 +1975,39 @@
   "worker_notifNewJobsNearby": "{count} nouveau{count, plural, =1{} other{x}} job{count, plural, =1{} other{s}} près de vous!",
   "@worker_notifNewJobsNearby": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "worker_notifJobAccepted": "✅ Job accepté!",
   "worker_notifGoTo": "Rendez-vous à {address}",
   "@worker_notifGoTo": {
     "placeholders": {
-      "address": { "type": "String" }
+      "address": {
+        "type": "String"
+      }
     }
   },
   "worker_notifJobDone": "🎉 Travail terminé!",
   "worker_notifEarned": "Vous avez gagné {amount}$",
   "@worker_notifEarned": {
     "placeholders": {
-      "amount": { "type": "String" }
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "worker_notifChannelUrgent": "Jobs Urgents",
   "worker_notifChannelNew": "Nouveaux Jobs",
   "worker_notifChannelUrgentDesc": "Notifications pour les jobs urgents",
   "worker_notifChannelNewDesc": "Notifications pour les nouveaux jobs",
-
   "worker_businessNewJobsCount": "{count} nouveaux jobs",
   "@worker_businessNewJobsCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "worker_businessIncludingUrgent": "Dont des jobs urgents!",
@@ -1830,14 +2017,20 @@
   "worker_businessJobCancelledBody": "Le job à {address} a été annulé",
   "@worker_businessJobCancelledBody": {
     "placeholders": {
-      "address": { "type": "String" }
+      "address": {
+        "type": "String"
+      }
     }
   },
   "worker_businessJobCancelledReason": "Le job à {address} a été annulé: {reason}",
   "@worker_businessJobCancelledReason": {
     "placeholders": {
-      "address": { "type": "String" },
-      "reason": { "type": "String" }
+      "address": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
     }
   },
   "worker_businessJobModified": "Job modifié",
@@ -1845,8 +2038,12 @@
   "worker_businessPaymentAmount": "{amount}$ pour {description}",
   "@worker_businessPaymentAmount": {
     "placeholders": {
-      "amount": { "type": "String" },
-      "description": { "type": "String" }
+      "amount": {
+        "type": "String"
+      },
+      "description": {
+        "type": "String"
+      }
     }
   },
   "worker_businessBonusEarned": "🎁 Bonus gagné!",
@@ -1854,15 +2051,21 @@
   "worker_businessBonusBody": "+{amount}$ - {reason}",
   "@worker_businessBonusBody": {
     "placeholders": {
-      "amount": { "type": "String" },
-      "reason": { "type": "String" }
+      "amount": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
     }
   },
   "worker_businessWeeklyPayout": "💰 Paiement prêt!",
   "worker_businessWeeklyPayoutBody": "Votre paiement de {amount}$ est disponible",
   "@worker_businessWeeklyPayoutBody": {
     "placeholders": {
-      "amount": { "type": "String" }
+      "amount": {
+        "type": "String"
+      }
     }
   },
   "worker_businessPayoutAvailable": "Paiement disponible",
@@ -1871,7 +2074,9 @@
   "worker_businessRatingStars": "{rating} étoiles",
   "@worker_businessRatingStars": {
     "placeholders": {
-      "rating": { "type": "int" }
+      "rating": {
+        "type": "int"
+      }
     }
   },
   "worker_businessPerformanceAlert": "⚠️ Attention!",
@@ -1882,40 +2087,60 @@
   "worker_businessDocExpiringBody": "Votre {docType} expire dans {days} jours",
   "@worker_businessDocExpiringBody": {
     "placeholders": {
-      "docType": { "type": "String" },
-      "days": { "type": "int" }
+      "docType": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
     }
   },
   "worker_businessDocExpiringTitle": "Document expirant",
   "worker_businessDocExpiringShort": "{docType} - {days} jours",
   "@worker_businessDocExpiringShort": {
     "placeholders": {
-      "docType": { "type": "String" },
-      "days": { "type": "int" }
+      "docType": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
     }
   },
   "worker_businessHighDemand": "📈 Zone en demande!",
   "worker_businessHighDemandBody": "{zone} - {multiplier}x les gains!",
   "@worker_businessHighDemandBody": {
     "placeholders": {
-      "zone": { "type": "String" },
-      "multiplier": { "type": "String" }
+      "zone": {
+        "type": "String"
+      },
+      "multiplier": {
+        "type": "String"
+      }
     }
   },
   "worker_businessHighDemandTitle": "Zone en demande",
   "worker_businessHighDemandShort": "{zone} - {multiplier}x",
   "@worker_businessHighDemandShort": {
     "placeholders": {
-      "zone": { "type": "String" },
-      "multiplier": { "type": "String" }
+      "zone": {
+        "type": "String"
+      },
+      "multiplier": {
+        "type": "String"
+      }
     }
   },
   "worker_businessWeatherAlert": "❄️ Tempête prévue!",
   "worker_businessWeatherBody": "{forecast} - Environ {count} jobs attendus",
   "@worker_businessWeatherBody": {
     "placeholders": {
-      "forecast": { "type": "String" },
-      "count": { "type": "int" }
+      "forecast": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "worker_businessWeatherTitle": "Opportunité météo",
@@ -1923,7 +2148,9 @@
   "worker_businessClientEta": "Arrivée estimée dans {minutes} minutes",
   "@worker_businessClientEta": {
     "placeholders": {
-      "minutes": { "type": "int" }
+      "minutes": {
+        "type": "int"
+      }
     }
   },
   "worker_businessWorkStarted": "Déneigement commencé",
@@ -1931,7 +2158,6 @@
   "worker_businessWorkCompleted": "Déneigement terminé!",
   "worker_businessWorkCompletedBody": "Votre véhicule est prêt",
   "worker_businessWorkerMessage": "Message du déneigeur",
-
   "privacy_introTitle": "Introduction",
   "privacy_introBody": "Bienvenue sur Deneige Auto. Nous nous engageons à protéger votre vie privée et vos données personnelles. Cette politique explique comment nous collectons, utilisons et protégeons vos informations.",
   "privacy_dataCollectedTitle": "Données collectées",
@@ -1950,7 +2176,6 @@
   "privacy_cookiesBody": "Notre application mobile n'utilise pas de cookies. Nous utilisons des identifiants d'appareil uniquement pour les notifications push.",
   "privacy_contactTitle": "Contact",
   "privacy_contactBody": "Pour toute question concernant cette politique de confidentialité, contactez-nous via la section \"Aide et Support\" de l'application ou par email à support@deneige-auto.ca",
-
   "terms_section1Title": "1. Acceptation des conditions",
   "terms_section1Body": "En utilisant l'application Deneige Auto, vous acceptez d'être lié par les présentes conditions d'utilisation. Si vous n'acceptez pas ces conditions, veuillez ne pas utiliser l'application.",
   "terms_section2Title": "2. Description du service",
@@ -1977,20 +2202,16 @@
   "terms_section12Body": "Ces conditions sont régies par les lois de la province de Québec, Canada. Tout litige sera soumis aux tribunaux compétents de Montréal.",
   "terms_section13Title": "13. Contact",
   "terms_section13Body": "Pour toute question concernant ces conditions, contactez-nous via la section \"Aide et Support\" de l'application.",
-
   "faq_catGeneral": "Général",
   "faq_catReservations": "Réservations",
   "faq_catPayments": "Paiements",
   "faq_catDisputes": "Litiges",
   "faq_catAccount": "Compte",
-
   "aiChat_suggestions": "Suggestions",
-
   "worker_navHome": "Accueil",
   "worker_navEarnings": "Revenus",
   "worker_navPayments": "Paiements",
   "worker_navProfile": "Profil",
-
   "earnings_myEarnings": "Mes revenus",
   "earnings_retry": "Réessayer",
   "earnings_jobHistory": "Historique des jobs",
@@ -1999,7 +2220,6 @@
   "earnings_totalEarnings": "Revenus totaux",
   "earnings_totalTips": "Pourboires totaux",
   "earnings_averageRating": "Note moyenne",
-
   "workerFaq_q1": "Comment devenir déneigeur sur Deneige Auto?",
   "workerFaq_a1": "Pour devenir déneigeur, vous devez créer un compte en tant que déneigeur, compléter votre profil avec vos informations personnelles, ajouter votre équipement disponible et configurer votre compte bancaire pour recevoir vos paiements.",
   "workerFaq_q2": "Quelles sont les conditions pour être déneigeur?",
@@ -2019,7 +2239,7 @@
   "workerFaq_q9": "Comment annuler un job accepté?",
   "workerFaq_a9": "Allez dans les détails du job et appuyez sur \"Annuler\", avec une raison. Le job est proposé à un autre déneigeur, ou le client est remboursé s'il est trop tard. Chaque annulation compte dans votre fiabilité : 1 point avant d'être en route, 2 points ensuite, 3 points pour un job jamais fait. À 3 points sur 30 jours : avertissement ; à 6 points : suspension de 7 jours (30 jours en cas de récidive dans les 90 jours).",
   "workerFaq_q10": "Que faire si je ne trouve pas le véhicule?",
-  "workerFaq_a10": "Utilisez la messagerie intégrée pour contacter le client. Si le véhicule est introuvable après 15 minutes et sans réponse du client, vous pouvez signaler le problème et annuler le job sans pénalité.",
+  "workerFaq_a10": "Utilisez la messagerie intégrée pour contacter le client. Si le véhicule reste introuvable et que le client ne répond pas, annulez avec la raison « Véhicule introuvable » (possible 15 minutes après être parti) : aucune pénalité, vous recevez votre compensation et un litige est ouvert pour vérification. Le client peut le contester.",
   "workerFaq_q11": "Comment signaler un problème avec un job?",
   "workerFaq_a11": "Dans les détails du job, appuyez sur \"Signaler un problème\". Décrivez la situation et ajoutez des photos si nécessaire. Notre équipe examinera votre signalement rapidement.",
   "workerFaq_q12": "Comment suis-je payé?",
@@ -2045,7 +2265,7 @@
   "workerFaq_q22": "Quelles sont les conséquences d'un litige contre moi?",
   "workerFaq_a22": "Les conséquences dépendent de la décision et de votre historique:\n- Premier avertissement: notification\n- Récidive: suspension temporaire (3-7 jours)\n- Problèmes répétés: suspension prolongée (30 jours)\n- Cas graves: exclusion permanente\n\nMaintenez un bon service pour éviter les litiges.",
   "workerFaq_q23": "Comment contester une décision défavorable?",
-  "workerFaq_a23": "Si vous n'êtes pas d'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 7 jours. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.",
+  "workerFaq_a23": "Si vous n'êtes pas d'accord avec la décision prise sur un litige, vous pouvez faire appel dans les 72 heures suivant la décision. Fournissez des preuves supplémentaires (photos, messages, etc.) pour appuyer votre contestation.",
   "workerFaq_q24": "Comment signaler un client problématique?",
   "workerFaq_a24": "Si un client est abusif, introuvable malgré vos efforts, ou fait de fausses réclamations, vous pouvez le signaler dans les détails du job. Notre équipe examinera la situation et pourra sanctionner le client si nécessaire.",
   "workerFaq_q25": "Mon paiement est-il affecté pendant un litige?",
@@ -2076,17 +2296,41 @@
   "activeJ_stepOnSite": "Sur place",
   "activeJ_stepDone": "Terminé",
   "activeJ_readyBy": "Voiture prête avant {time}",
-  "@activeJ_readyBy": {"placeholders": {"time": {"type": "String"}}},
+  "@activeJ_readyBy": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "activeJ_clientLeaves": "Le client part à {time}",
-  "@activeJ_clientLeaves": {"placeholders": {"time": {"type": "String"}}},
+  "@activeJ_clientLeaves": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "activeJ_elapsed": "Temps écoulé",
   "activeJ_where": "Où",
   "activeJ_spot": "Place {spot}",
-  "@activeJ_spot": {"placeholders": {"spot": {"type": "String"}}},
+  "@activeJ_spot": {
+    "placeholders": {
+      "spot": {
+        "type": "String"
+      }
+    }
+  },
   "activeJ_todo": "À faire",
   "activeJ_basicClearing": "Déneiger la voiture (toit, vitres, phares)",
   "activeJ_snowDepth": "Environ {cm} cm de neige",
-  "@activeJ_snowDepth": {"placeholders": {"cm": {"type": "int"}}},
+  "@activeJ_snowDepth": {
+    "placeholders": {
+      "cm": {
+        "type": "int"
+      }
+    }
+  },
   "activeJ_client": "Client",
   "activeJ_vehicle": "Véhicule",
   "activeJ_goEnRoute": "Partir vers le client",
@@ -2105,14 +2349,38 @@
   "earningsT_last7": "7 derniers jours",
   "earningsT_month": "Ce mois-ci",
   "earningsT_jobs": "{count, plural, =0{Aucun déneigement} =1{1 déneigement} other{{count} déneigements}}",
-  "@earningsT_jobs": {"placeholders": {"count": {"type": "int"}}},
+  "@earningsT_jobs": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "earningsT_tipsIncluded": "dont {amount} de pourboires",
-  "@earningsT_tipsIncluded": {"placeholders": {"amount": {"type": "String"}}},
+  "@earningsT_tipsIncluded": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "earningsT_share": "Votre part : 75 % du prix de chaque déneigement, plus les pourboires.",
   "earningsT_ongoing": "{count, plural, =1{1 déneigement en cours} other{{count} déneigements en cours}}",
-  "@earningsT_ongoing": {"placeholders": {"count": {"type": "int"}}},
+  "@earningsT_ongoing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "earningsT_toDo": "{count, plural, =1{1 déneigement à faire} other{{count} déneigements à faire}}",
-  "@earningsT_toDo": {"placeholders": {"count": {"type": "int"}}},
+  "@earningsT_toDo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "earningsT_perDay": "Gains par jour",
   "earningsT_allTime": "Depuis le début",
   "earningsT_noRating": "Pas encore de note",
@@ -2120,7 +2388,13 @@
   "historyW_cancelled": "Annulés",
   "historyW_cancelledLabel": "Annulé",
   "historyW_tip": "+{amount} de pourboire",
-  "@historyW_tip": {"placeholders": {"amount": {"type": "String"}}},
+  "@historyW_tip": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "paymentsW_setupTitle": "Configurez vos paiements",
   "paymentsW_setupText": "Pour recevoir votre part après chaque déneigement, ouvrez votre compte de paiement avec Stripe : pièce d'identité et compte bancaire.",
   "paymentsW_setupButton": "Configurer mes paiements",
@@ -2132,12 +2406,99 @@
   "paymentsW_openStripe": "Ouvrir mon espace Stripe",
   "paymentsW_available": "Disponible",
   "paymentsW_pending": "En attente : {amount}",
-  "@paymentsW_pending": {"placeholders": {"amount": {"type": "String"}}},
+  "@paymentsW_pending": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "paymentsW_transfers": "Versements reçus",
   "paymentsW_noTransfers": "Vos versements apparaîtront ici après votre premier déneigement payé.",
   "paymentsW_reversed": "Annulé",
+  "paymentsW_upcoming": "Versements à venir",
+  "paymentsW_upcomingJob": "Déneigement",
+  "paymentsW_upcomingCompensation": "Compensation d'annulation",
+  "paymentsW_waitingAccount": "Versé dès que vos paiements sont configurés",
+  "paymentsW_waitingHeld": "Bloqué pendant une contestation du client",
+  "paymentsW_waitingPayout": "En attente de versement",
   "paymentsW_loadError": "Impossible de charger vos paiements. Vérifiez votre connexion et réessayez.",
   "adminNotice_title": "Espace administrateur",
   "adminNotice_text": "L'administration de Déneige Auto se fait sur le site admin, depuis un ordinateur ou un navigateur.",
-  "adminNotice_open": "Ouvrir le site admin"
+  "adminNotice_open": "Ouvrir le site admin",
+  "rateTip_title": "Service terminé !",
+  "rateTip_by": "par {name}",
+  "@rateTip_by": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rateTip_yourWorker": "votre déneigeur",
+  "rateTip_howWasIt": "Comment était le service ?",
+  "rateTip_rating1": "Très insatisfait",
+  "rateTip_rating2": "Insatisfait",
+  "rateTip_rating3": "Correct",
+  "rateTip_rating4": "Satisfait",
+  "rateTip_rating5": "Excellent !",
+  "rateTip_addTip": "Ajouter un pourboire ?",
+  "rateTip_allToWorker": "100 % va au déneigeur",
+  "rateTip_noTip": "Non",
+  "rateTip_customHint": "Montant",
+  "rateTip_invalidAmount": "Le pourboire doit être entre {min} et {max}",
+  "@rateTip_invalidAmount": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "rateTip_tip": "Pourboire",
+  "rateTip_comment": "Commentaire (optionnel)",
+  "rateTip_sendWithTip": "Envoyer avec {amount} de pourboire",
+  "@rateTip_sendWithTip": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "rateTip_send": "Envoyer l’évaluation",
+  "rateTip_later": "Plus tard",
+  "rateTip_resultPhoto": "Photo du résultat",
+  "rateTip_collapse": "Réduire",
+  "rateTip_expand": "Agrandir",
+  "rateTip_photoUnavailable": "Photo non disponible",
+  "rateTip_tapFullScreen": "Appuyez pour voir en plein écran",
+  "rateTip_servicePrice": "Prix du service",
+  "rateTip_viewDetails": "Voir les détails",
+  "tip_paidPending": "Pourboire de {amount} payé : il sera transmis au déneigeur sous peu.",
+  "@tip_paidPending": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "edit_optionsLocked": "Les options font partie du prix payé et ne peuvent pas être changées. Pour en ajouter ou en retirer, annulez cette réservation (c’est gratuit tant qu’aucun déneigeur ne l’a acceptée) puis créez-en une nouvelle.",
+  "edit_sameCategoryVehicles": "Seuls vos véhicules de la même catégorie (même prix) sont proposés.",
+  "edit_addressTooFar": "Cette adresse est à {distance} km de l'adresse d'origine (maximum {max} km). Pour un autre secteur, annulez cette réservation et créez-en une nouvelle.",
+  "@edit_addressTooFar": {"placeholders": {"distance": {"type": "int"}, "max": {"type": "int"}}},
+  "edit_addressLimit": "Vous pouvez déplacer le service jusqu'à {max} km de l'adresse d'origine.",
+  "@edit_addressLimit": {"placeholders": {"max": {"type": "int"}}},
+  "disputeD_teamThread": "Échanges avec l'équipe",
+  "disputeD_teamThreadHint": "Seuls vous et l'équipe Déneige Auto voyez ces messages.",
+  "disputeD_fromTeam": "Équipe Déneige Auto",
+  "disputeD_fromMe": "Vous",
+  "disputeD_writeToTeam": "Écrire à l'équipe…",
+  "disputeD_send": "Envoyer",
+  "disputeD_messageNotSent": "Votre message n'a pas pu être envoyé. Réessayez.",
+  "reservation_bookAgain": "Réserver à nouveau",
+  "reuse_title": "Reprendre une réservation",
+  "reuse_subtitle": "Véhicule, emplacement, adresse et options déjà remplis",
+  "reuse_vehicleMissing": "Le véhicule de cette réservation n'existe plus. Choisissez-en un autre."
 }

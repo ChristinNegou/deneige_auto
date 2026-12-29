@@ -57,6 +57,7 @@ nul
 # Environment files (CRITICAL - Never commit these!)
 .env
 .env.local
+env.prod
 .env.*.local
 env.local
 backend/.env
@@ -93,3 +94,6 @@ yarn-error.log*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Reglages Claude Code propres a chaque machine (peuvent contenir des secrets)
+.claude/settings.local.json

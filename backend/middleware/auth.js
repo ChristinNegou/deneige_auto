@@ -6,6 +6,7 @@
 
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { clearExpiredSuspension } = require('../utils/suspension');
 
 /**
  * Protège une route en vérifiant le token JWT Bearer.
@@ -41,7 +42,17 @@ exports.protect = async (req, res, next) => {
             });
         }
 
-        // Vérifier si l'utilisateur est suspendu
+        // Mot de passe change depuis l'ouverture de cette session
+        if (req.user.passwordChangedAt && decoded.iat * 1000 < req.user.passwordChangedAt.getTime()) {
+            return res.status(401).json({
+                success: false,
+                code: 'PASSWORD_CHANGED',
+                message: 'Votre mot de passe a été changé. Reconnectez-vous.',
+            });
+        }
+
+        // Vérifier si l'utilisateur est suspendu (levee a sa date de fin)
+        await clearExpiredSuspension(req.user);
         if (req.user.isSuspended) {
             const suspendedUntilStr = req.user.suspendedUntil
                 ? req.user.suspendedUntil.toLocaleDateString('fr-CA')

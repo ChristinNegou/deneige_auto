@@ -3,8 +3,10 @@ const Reservation = require('../models/Reservation');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { sendPushNotification, sendMulticastNotification } = require('../services/firebaseService');
-const { recoverWorkerShare } = require('../services/payoutService');
+const { sendMulticastNotification } = require('../services/firebaseService');
+const { emitToAdmins } = require('../services/realtime');
+const { recoverWorkerShare, restoreWorkerShare } = require('../services/payoutService');
+const { cancelIncident } = require('../services/workerReliabilityService');
 const { cancelExpiredJob } = require('../services/expiredJobsService');
 
 // Configuration des pénalités
@@ -36,6 +38,17 @@ const DEADLINES = {
     appeal: 72,        // 72h pour faire appel
 };
 
+exports.DISPUTE_DEADLINES = DEADLINES;
+
+/** Un litige general s'ouvre jusqu'a 24 h apres la fin (ou l'annulation), comme le signalement d'absence. */
+const DISPUTE_WINDOW_HOURS = 24;
+
+const round2 = (n) => Math.round((n || 0) * 100) / 100;
+
+/** Decisions qui donnent raison au plaignant ou au defendeur. */
+const CLAIMANT_WINS = ['favor_claimant', 'full_refund'];
+const RESPONDENT_WINS = ['favor_respondent', 'no_action'];
+
 // ============== HELPER FUNCTIONS ==============
 
 // Calculer la distance entre deux points GPS (en mètres)
@@ -54,41 +67,52 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
     return R * c;
 };
 
-// Envoyer une notification
-const sendNotification = async (userId, title, body, type, data = {}) => {
+/**
+ * Doubler par courriel les etapes importantes d'un litige (ouverture,
+ * decision, message de l'equipe). Sans cle Resend (tests, poste local), on
+ * s'en passe ; un echec d'envoi ne bloque jamais le litige.
+ */
+const emailUser = async (userId, subject, heading, body) => {
+    if (!(process.env.RESEND_API_KEY || '').trim()) return;
     try {
-        // Créer la notification en base de données
+        const user = await User.findById(userId).select('email firstName');
+        if (!user?.email) return;
+        // Charge a la demande : le module Resend n'est utile qu'a l'envoi
+        const { sendNotificationEmail } = require('../config/email');
+        await sendNotificationEmail(user, {
+            subject,
+            heading,
+            body,
+            footnote: 'Vous recevez ce courriel parce que vous êtes concerné par un litige sur Déneige Auto.',
+        });
+    } catch (error) {
+        console.error('[Dispute] Courriel non envoyé:', error.message);
+    }
+};
+
+/**
+ * Notification d'un litige : enregistree dans l'app, poussee sur le
+ * telephone (FCM), envoyee en direct a l'app connectee (Socket.IO) et, avec
+ * { email: true }, doublee par courriel.
+ */
+const sendNotification = async (userId, title, body, type, data = {}, { email = false } = {}) => {
+    try {
         // Le modele limite le titre a 100 et le message a 500 caracteres
-        const notification = await Notification.create({
+        await Notification.createNotification({
             userId,
             title: title.length > 100 ? `${title.slice(0, 99)}…` : title,
             message: body.length > 500 ? `${body.slice(0, 499)}…` : body,
             type,
+            priority: type === 'dispute' ? 'high' : 'normal',
+            ...(data.reservationId && /^[a-f0-9]{24}$/i.test(String(data.reservationId))
+                && { reservationId: data.reservationId }),
             metadata: data,
         });
-
-        // Envoyer push notification via FCM si l'utilisateur a un token
-        const user = await User.findById(userId).select('fcmToken notificationSettings');
-        if (user?.fcmToken && user.notificationSettings?.pushEnabled !== false) {
-            const result = await sendPushNotification(
-                user.fcmToken,
-                title,
-                body,
-                {
-                    ...data,
-                    notificationId: notification._id.toString(),
-                    type,
-                }
-            );
-
-            // Supprimer le token s'il est invalide
-            if (result?.invalidToken) {
-                await User.findByIdAndUpdate(userId, { fcmToken: null });
-                console.log(`[Dispute] Removed invalid FCM token for user ${userId}`);
-            }
-        }
     } catch (error) {
         console.error('Error sending notification:', error);
+    }
+    if (email) {
+        await emailUser(userId, `${title.replace(/^[^\p{L}\d]+/u, '')} - Déneige Auto`, title.replace(/^[^\p{L}\d]+/u, ''), body);
     }
 };
 
@@ -207,10 +231,67 @@ const applyPenalty = async (userId, penaltyType, reason, adminId = null) => {
         userId,
         penaltyNotification.title,
         penaltyNotification.message,
-        'penalty'
+        'penalty',
+        {},
+        { email: true },
     );
 
     return { penaltyType, suspensionDays, isPermanent };
+};
+
+// Lever une sanction de litige annulee en appel. Une suspension n'est levee
+// que si elle vient bien de ce litige (pas d'une autre decision depuis).
+const liftPenalty = async (userId, penaltyType, disputeId) => {
+    if (!penaltyType || penaltyType === 'none') return false;
+    const user = await User.findById(userId);
+    if (!user) return false;
+    const isWorker = user.role === 'snowWorker';
+    const profile = isWorker ? user.workerProfile : user.clientProfile;
+    if (!profile) return false;
+    const fromThisDispute = (reason) => (reason || '').startsWith(`Litige #${disputeId}`);
+
+    if (penaltyType === 'warning') {
+        profile.warningCount = Math.max(0, (profile.warningCount || 0) - 1);
+        if (!isWorker && Array.isArray(profile.warnings)) {
+            profile.warnings = profile.warnings.filter((w) => !fromThisDispute(w.reason));
+        }
+    } else if (isWorker) {
+        if (profile.isSuspended && fromThisDispute(profile.suspensionReason)) {
+            profile.isSuspended = false;
+            profile.suspendedUntil = null;
+            profile.suspensionReason = null;
+        }
+    } else if (user.isSuspended && fromThisDispute(user.suspensionReason)) {
+        user.isSuspended = false;
+        user.suspendedUntil = null;
+        user.suspensionReason = null;
+    }
+    profile.reliabilityScore = Math.min(100, (profile.reliabilityScore || 0) + 10);
+    await user.save();
+    return true;
+};
+
+// No-show : compte seulement les absences confirmees (pas les signalements)
+const setNoShowOutcome = async (workerId, disputeId, confirmed, wasConfirmed = false) => {
+    const delta = (confirmed ? 1 : 0) - (wasConfirmed ? 1 : 0);
+    await User.updateOne(
+        { _id: workerId, 'workerProfile.noShowHistory.disputeId': disputeId },
+        {
+            $set: {
+                'workerProfile.noShowHistory.$.resolved': true,
+                'workerProfile.noShowHistory.$.resolution': confirmed ? 'confirmed' : 'dismissed',
+            },
+            ...(delta !== 0 && { $inc: { 'workerProfile.noShowCount': delta } }),
+        },
+    );
+};
+
+// Litiges gagnes / perdus de chaque partie (delta -1 pour annuler une decision)
+const updateOutcomeStats = async (dispute, favoredClaimant, delta = 1) => {
+    const field = (party, won) => `${party.role === 'client' ? 'clientProfile' : 'workerProfile'}.disputes${won ? 'Won' : 'Lost'}`;
+    const id = (party) => party.user?._id || party.user;
+    await User.updateOne({ _id: id(dispute.claimant) }, { $inc: { [field(dispute.claimant, favoredClaimant)]: delta } });
+    await User.updateOne({ _id: id(dispute.respondent) }, { $inc: { [field(dispute.respondent, !favoredClaimant)]: delta } });
 };
 
 // Générer le message de notification pour les pénalités
@@ -255,25 +336,30 @@ const determinePenalty = (type, count) => {
 
 // Traiter un remboursement. Quand le litige vise le deneigeur
 // (chargeWorker), sa part du montant rembourse lui est reprise.
-const processRefund = async (reservation, amount, reason, { chargeWorker = false } = {}) => {
+const processRefund = async (reservation, amount, reason, { chargeWorker = false, idempotencyKey } = {}) => {
     try {
         if (!reservation.paymentIntentId) {
             return { success: false, error: 'Pas de paiement à rembourser' };
         }
 
-        const refund = await stripe.refunds.create({
-            payment_intent: reservation.paymentIntentId,
-            amount: Math.round(amount * 100), // Stripe utilise les centimes
-            reason: 'requested_by_customer',
-            metadata: {
-                reservationId: reservation._id.toString(),
-                disputeReason: reason,
+        const refund = await stripe.refunds.create(
+            {
+                payment_intent: reservation.paymentIntentId,
+                amount: Math.round(amount * 100), // Stripe utilise les centimes
+                reason: 'requested_by_customer',
+                metadata: {
+                    reservationId: reservation._id.toString(),
+                    disputeReason: reason,
+                },
             },
-        });
+            // Une decision ne rembourse qu'une fois, meme si elle est renvoyee
+            idempotencyKey ? { idempotencyKey } : undefined,
+        );
 
-        // Mettre à jour la réservation
-        reservation.paymentStatus = amount >= reservation.totalPrice ? 'refunded' : 'partially_refunded';
-        reservation.refundAmount = (reservation.refundAmount || 0) + amount;
+        // Mettre à jour la réservation (statut selon le total deja rembourse)
+        const totalRefunded = round2((reservation.refundAmount || 0) + amount);
+        reservation.paymentStatus = totalRefunded >= reservation.totalPrice - 0.005 ? 'refunded' : 'partially_refunded';
+        reservation.refundAmount = totalRefunded;
         reservation.refundedAt = new Date();
         await reservation.save();
 
@@ -292,7 +378,7 @@ const processRefund = async (reservation, amount, reason, { chargeWorker = false
 };
 
 // Générer le message de notification pour le plaignant
-const generateClaimantNotification = (decision, refundAmount, disputeType) => {
+const generateClaimantNotification = (decision, refundAmount, disputeType, { refundFailed = false } = {}) => {
     const disputeTypeLabels = {
         no_show: 'absence du déneigeur',
         incomplete_work: 'travail incomplet',
@@ -302,10 +388,19 @@ const generateClaimantNotification = (decision, refundAmount, disputeType) => {
         wrong_location: 'mauvais emplacement',
         overcharge: 'surfacturation',
         unprofessional: 'comportement inapproprié',
+        vehicle_not_found: 'véhicule introuvable',
         other: 'votre réclamation',
     };
 
     const typeLabel = disputeTypeLabels[disputeType] || 'votre réclamation';
+
+    // Stripe a refuse le remboursement : ne pas annoncer un credit sur la carte
+    if (refundFailed && refundAmount > 0) {
+        return {
+            title: '📋 Décision concernant votre litige',
+            message: `Suite à l'examen de votre litige concernant ${typeLabel}, un remboursement de ${refundAmount.toFixed(2)}$ vous est accordé. Il est en cours de traitement : nous vous préviendrons dès qu'il sera envoyé sur votre carte.`,
+        };
+    }
 
     switch (decision) {
         case 'favor_claimant':
@@ -429,25 +524,6 @@ const generateRespondentNotification = (decision, penalty, disputeType, claimant
                 message: `Le litige concernant ${typeLabel} a été résolu.${penaltyMessage}`,
             };
     }
-};
-
-// Générer le message de notification pour les résultats d'appel
-const generateAppealNotification = (decision, notes, newRefundAmount) => {
-    if (decision === 'upheld') {
-        const refundMessage = newRefundAmount > 0
-            ? ` Un nouveau remboursement de ${newRefundAmount.toFixed(2)}$ sera effectué sous 5-10 jours ouvrables.`
-            : '';
-
-        return {
-            title: '✅ Appel accepté',
-            message: `Bonne nouvelle! Votre appel a été accepté et la décision initiale a été révisée en votre faveur.${refundMessage}${notes ? ` Note de l'administrateur: ${notes}` : ''}`,
-        };
-    }
-
-    return {
-        title: '❌ Appel rejeté',
-        message: `Après réexamen de votre dossier, nous maintenons la décision initiale. Votre appel n'a pas été retenu.${notes ? ` Motif: ${notes}` : ''} Cette décision est définitive.`,
-    };
 };
 
 // ============== MAIN CONTROLLER FUNCTIONS ==============
@@ -599,7 +675,7 @@ exports.reportNoShow = async (req, res) => {
         // Mettre à jour les stats du worker
         const worker = await User.findById(reservation.workerId._id);
         if (worker) {
-            worker.workerProfile.noShowCount = (worker.workerProfile.noShowCount || 0) + 1;
+            // noShowCount n'augmente qu'une fois l'absence confirmee
             worker.workerProfile.noShowHistory.push({
                 reservationId,
                 reportedAt: new Date(),
@@ -649,8 +725,12 @@ exports.reportNoShow = async (req, res) => {
                     resolvedAt: new Date(),
                 };
                 dispute.autoResolution.processedAt = new Date();
+                dispute.deadlines.appealDeadline = new Date(Date.now() + DEADLINES.appeal * 60 * 60 * 1000);
                 dispute.addHistory('resolved', 'Absence confirmée : réservation annulée et remboursée', null);
                 await dispute.save();
+                // Absence confirmee : comptee, et le litige compte comme perdu
+                await setNoShowOutcome(reservation.workerId._id, dispute._id, true);
+                await updateOutcomeStats(dispute, true, 1);
                 await Reservation.updateOne({ _id: reservationId }, { 'dispute.disputeStatus': 'resolved' });
 
                 await sendNotification(
@@ -681,7 +761,8 @@ exports.reportNoShow = async (req, res) => {
                 'Signalement d\'absence',
                 `${clientName} signale que vous n'êtes pas venu pour le déneigement prévu le ${departureTimeStr}. Donnez votre version dans les ${DEADLINES.response} h depuis vos litiges : un administrateur examinera le dossier avant toute décision.`,
                 'dispute',
-                { disputeId: dispute._id, reservationId, urgent: true }
+                { disputeId: dispute._id, reservationId, urgent: true },
+                { email: true },
             );
         }
 
@@ -715,7 +796,6 @@ exports.createDispute = async (req, res) => {
             type,
             description,
             photos,
-            claimedAmount,
             gpsLocation,
         } = req.body;
 
@@ -750,6 +830,34 @@ exports.createDispute = async (req, res) => {
             });
         }
 
+        // Un litige oppose le client et le deneigeur : il en faut un
+        if (!reservation.workerId) {
+            return res.status(400).json({
+                success: false,
+                code: 'NO_WORKER',
+                message: 'Un litige est possible une fois qu’un déneigeur a accepté la réservation.',
+            });
+        }
+
+        // L'absence a son propre parcours (delais et resolution automatique)
+        if (type === 'no_show') {
+            return res.status(400).json({
+                success: false,
+                code: 'USE_NO_SHOW_REPORT',
+                message: 'Pour une absence du déneigeur, utilisez « Le déneigeur n’est pas venu ».',
+            });
+        }
+
+        // Jusqu'a 24 h apres la fin du travail (ou l'annulation)
+        const reference = reservation.completedAt || reservation.cancelledAt;
+        if (reference && Date.now() - new Date(reference).getTime() > DISPUTE_WINDOW_HOURS * 60 * 60 * 1000) {
+            return res.status(400).json({
+                success: false,
+                code: 'DISPUTE_WINDOW_CLOSED',
+                message: `Un litige peut être ouvert jusqu’à ${DISPUTE_WINDOW_HOURS} h après la fin du service.`,
+            });
+        }
+
         // Vérifier si un dispute similaire existe déjà
         const existingDispute = await Dispute.findOne({
             reservation: reservationId,
@@ -767,7 +875,6 @@ exports.createDispute = async (req, res) => {
         // Déterminer la priorité
         let priority = 'medium';
         if (['no_show', 'damage'].includes(type)) priority = 'high';
-        if (claimedAmount > 100) priority = 'high';
         if (type === 'other') priority = 'low';
 
         // Créer le litige
@@ -783,7 +890,6 @@ exports.createDispute = async (req, res) => {
                 role: isClient ? 'worker' : 'client',
             },
             description,
-            claimedAmount: claimedAmount || 0,
             priority,
             evidence: {
                 photos: photos?.map(url => ({ url, uploadedAt: new Date() })) || [],
@@ -865,7 +971,8 @@ exports.createDispute = async (req, res) => {
             '📋 Nouveau litige ouvert contre vous',
             `${claimantRole} ${claimantName} a ouvert un litige pour: ${typeLabel}. Vous avez ${DEADLINES.response}h pour présenter votre version des faits. Consultez l'application pour plus de détails et répondre au litige.`,
             'dispute',
-            { disputeId: dispute._id, reservationId, type }
+            { disputeId: dispute._id, reservationId, type },
+            { email: true },
         );
 
         res.status(201).json({
@@ -928,6 +1035,121 @@ exports.getMyDisputes = async (req, res) => {
     }
 };
 
+/**
+ * Ce qu'une partie voit d'un litige : ni les coordonnees de l'autre partie,
+ * ni la part du deneigeur, la commission ou les details du paiement, ni les
+ * notes internes de l'admin. Le prix paye n'est montre qu'au client.
+ */
+const partyView = (dispute, userId) => {
+    const d = dispute.toObject();
+    const person = (u) => (u && u._id ? { _id: u._id, firstName: u.firstName, lastName: u.lastName } : u);
+    d.claimant = { ...d.claimant, user: person(d.claimant?.user) };
+    d.respondent = { ...d.respondent, user: person(d.respondent?.user) };
+
+    const r = d.reservation;
+    if (r && r._id) {
+        const isClient = String(r.userId) === String(userId);
+        d.reservation = {
+            _id: r._id,
+            status: r.status,
+            departureTime: r.departureTime,
+            deadlineTime: r.deadlineTime,
+            completedAt: r.completedAt,
+            cancelledAt: r.cancelledAt,
+            customLocation: r.customLocation,
+            location: r.location?.address ? { address: r.location.address } : undefined,
+            serviceOptions: r.serviceOptions,
+            photos: r.photos,
+            ...(isClient && { totalPrice: r.totalPrice }),
+        };
+    }
+
+    // Chaque partie ne voit que ses echanges avec l'equipe
+    const side = String(d.claimant?.user?._id || d.claimant?.user) === String(userId) ? 'claimant' : 'respondent';
+    d.messages = (d.messages || [])
+        .filter((m) => m.audience === side)
+        .map(({ _id, authorRole, text, createdAt }) => ({ _id, authorRole, text, createdAt }));
+
+    delete d.adminNotes;
+    delete d.aiAnalysis;
+    for (const h of d.history || []) {
+        if (h.performedBy && h.performedBy._id) h.performedBy = { _id: h.performedBy._id, firstName: h.performedBy.firstName };
+    }
+    if (d.resolution?.resolvedBy?._id) d.resolution.resolvedBy = undefined;
+    return d;
+};
+
+/**
+ * Le deneigeur en route ne trouve pas le vehicule (ou ne joint pas le client)
+ * et annule : un litige est ouvert d'office pour que l'admin verifie, et le
+ * client peut le contester (frais d'annulation rendus s'il a raison).
+ */
+exports.openVehicleNotFoundDispute = async (reservation, { workerId, description, cancellationFee }) => {
+    const now = new Date();
+    const dispute = await Dispute.create({
+        type: 'vehicle_not_found',
+        reservation: reservation._id,
+        claimant: { user: workerId, role: 'worker' },
+        respondent: { user: reservation.userId?._id || reservation.userId, role: 'client' },
+        description: description || 'Véhicule introuvable sur place et client injoignable.',
+        priority: 'medium',
+        status: 'pending_response',
+        claimedAmount: cancellationFee || 0,
+        evidence: {
+            timestamps: {
+                reservationCreated: reservation.createdAt,
+                workerAssigned: reservation.assignedAt,
+                workerEnRoute: reservation.workerEnRouteAt,
+                disputeOpened: now,
+            },
+        },
+        deadlines: {
+            responseDeadline: new Date(now.getTime() + DEADLINES.response * 60 * 60 * 1000),
+            resolutionDeadline: new Date(now.getTime() + DEADLINES.resolution * 60 * 60 * 1000),
+        },
+    });
+    dispute.addHistory('created', 'Ouvert automatiquement : véhicule introuvable (annulation du déneigeur)', workerId);
+    await dispute.save();
+
+    await Reservation.findByIdAndUpdate(reservation._id, {
+        'dispute.hasDispute': true,
+        'dispute.disputeId': dispute._id,
+        'dispute.disputeType': 'vehicle_not_found',
+        'dispute.disputeStatus': 'open',
+        'dispute.disputeOpenedAt': now,
+    });
+    return dispute;
+};
+
+/**
+ * Litiges dont le delai de reponse est passe sans reponse : les admins sont
+ * prevenus une fois, pour trancher avec les elements du dossier.
+ */
+exports.alertOverdueResponses = async () => {
+    const overdue = await Dispute.find({
+        status: { $in: ['open', 'pending_response'] },
+        'deadlines.responseDeadline': { $lt: new Date() },
+        'response.submittedAt': { $exists: false },
+        responseOverdueAlertedAt: null,
+    }).limit(50);
+
+    for (const dispute of overdue) {
+        // Une seule alerte, meme si deux taches tournent en meme temps
+        const claimed = await Dispute.updateOne(
+            { _id: dispute._id, responseOverdueAlertedAt: null },
+            { $set: { responseOverdueAlertedAt: new Date(), status: 'under_review' } },
+        );
+        if (!claimed.modifiedCount) continue;
+        await notifyAllAdmins(
+            'Litige à trancher : pas de réponse',
+            `Le litige #${dispute._id} n'a pas reçu de réponse dans les ${DEADLINES.response} h. Tranchez avec les éléments du dossier.`,
+            'systemNotification',
+            { disputeId: dispute._id.toString() }
+        );
+    }
+    return overdue.length;
+};
+
 // @desc    Obtenir les détails d'un litige
 // @route   GET /api/disputes/:id
 // @access  Private
@@ -961,15 +1183,9 @@ exports.getDisputeDetails = async (req, res) => {
             });
         }
 
-        // Notes et analyse IA : outils internes de l'admin, pas pour les parties
-        if (!isAdmin) {
-            dispute.adminNotes = undefined;
-            dispute.aiAnalysis = undefined;
-        }
-
         res.json({
             success: true,
-            dispute,
+            dispute: isAdmin ? dispute : partyView(dispute, req.user.id),
         });
     } catch (error) {
         console.error('Error getting dispute details:', error);
@@ -1019,6 +1235,15 @@ exports.respondToDispute = async (req, res) => {
             });
         }
 
+        // Le delai annonce (48 h) est tenu : apres, l'admin tranche sans reponse
+        if (dispute.deadlines?.responseDeadline && new Date() > dispute.deadlines.responseDeadline) {
+            return res.status(400).json({
+                success: false,
+                code: 'RESPONSE_DEADLINE_PASSED',
+                message: `Le délai de ${DEADLINES.response} h pour répondre est passé. Notre équipe va trancher avec les éléments du dossier.`,
+            });
+        }
+
         // Vérifier si pas déjà répondu
         if (dispute.response?.submittedAt) {
             return res.status(400).json({
@@ -1053,7 +1278,8 @@ exports.respondToDispute = async (req, res) => {
             wrong_location: 'erreur d\'emplacement',
             overcharge: 'surfacturation',
             unprofessional: 'comportement inapproprié',
-            other: 'votre réclamation',
+            vehicle_not_found: 'véhicule introuvable',
+        other: 'votre réclamation',
         };
         const typeLabelResponse = disputeTypeLabelsResponse[dispute.type] || dispute.type;
 
@@ -1190,9 +1416,10 @@ exports.appealDispute = async (req, res) => {
             });
         }
 
-        // Vérifier que la partie peut faire appel (pas déjà gagné)
-        const favoredClaimant = ['favor_claimant', 'full_refund'].includes(dispute.resolution.decision);
-        if ((isClaimant && favoredClaimant) || (isRespondent && !favoredClaimant)) {
+        // Vérifier que la partie peut faire appel (pas déjà gagné). Un
+        // remboursement partiel donne tort en partie aux deux : chacun peut.
+        const decision = dispute.resolution?.decision;
+        if ((isClaimant && CLAIMANT_WINS.includes(decision)) || (isRespondent && RESPONDENT_WINS.includes(decision))) {
             return res.status(400).json({
                 success: false,
                 message: 'Vous ne pouvez pas faire appel d\'une décision en votre faveur',
@@ -1200,7 +1427,12 @@ exports.appealDispute = async (req, res) => {
         }
 
         // Vérifier le délai d'appel
-        if (dispute.deadlines?.appealDeadline && new Date() > dispute.deadlines.appealDeadline) {
+        // Sans date enregistree (resolution automatique, anciens litiges) :
+        // 72 h apres la decision
+        const resolvedAt = dispute.resolution?.resolvedAt ? new Date(dispute.resolution.resolvedAt) : null;
+        const appealDeadline = dispute.deadlines?.appealDeadline
+            || (resolvedAt && new Date(resolvedAt.getTime() + DEADLINES.appeal * 60 * 60 * 1000));
+        if (appealDeadline && new Date() > appealDeadline) {
             return res.status(400).json({
                 success: false,
                 message: 'Le délai d\'appel est dépassé',
@@ -1231,7 +1463,7 @@ exports.appealDispute = async (req, res) => {
         await notifyAllAdmins(
             'Appel de litige',
             `Un appel a été soumis pour le litige #${dispute._id}`,
-            'admin_alert',
+            'systemNotification',
             { disputeId: dispute._id.toString() }
         );
 
@@ -1300,11 +1532,12 @@ exports.resolveDispute = async (req, res) => {
     try {
         const {
             decision,
-            refundAmount,
-            workerPenalty,
-            clientPenalty,
+            refundAmount: rawRefund,
+            workerPenalty = 'none',
+            clientPenalty = 'none',
             notes,
         } = req.body;
+        const refundAmount = round2(Number(rawRefund) || 0);
 
         if (!decision) {
             return res.status(400).json({
@@ -1332,101 +1565,159 @@ exports.resolveDispute = async (req, res) => {
             });
         }
 
-        // Enregistrer la résolution
+        // Tout ce qui peut refuser la decision est verifie AVANT de rembourser
+        // ou de sanctionner : rien ne doit etre applique a moitie.
+        const reservation = dispute.reservation;
+        if (refundAmount > 0) {
+            if (!reservation?.paymentIntentId) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Cette réservation n’a pas de paiement à rembourser.',
+                });
+            }
+            const refundable = round2((reservation.totalPrice || 0) - (reservation.refundAmount || 0));
+            if (refundAmount > refundable + 0.005) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'REFUND_TOO_HIGH',
+                    message: `Le remboursement dépasse ce qui reste remboursable (${refundable.toFixed(2)} $).`,
+                });
+            }
+        }
+
+        const previousStatus = dispute.status;
+        const isAppeal = previousStatus === 'appealed';
+        const previous = isAppeal ? (dispute.resolution?.toObject?.() || dispute.resolution || {}) : null;
+        const favoredClaimant = CLAIMANT_WINS.includes(decision);
+
+        // Une seule decision : si l'admin valide deux fois (double clic, deux
+        // onglets), la seconde demande ne trouve plus le litige ouvert.
+        const claimed = await Dispute.updateOne(
+            { _id: dispute._id, status: previousStatus },
+            { $set: { status: 'resolved' } },
+        );
+        if (!claimed.modifiedCount) {
+            return res.status(409).json({
+                success: false,
+                message: 'Ce litige vient d’être tranché. Rafraîchissez la page.',
+            });
+        }
+
+        const workerParty = [dispute.respondent, dispute.claimant].find((p) => p.role === 'worker');
+        const clientParty = [dispute.claimant, dispute.respondent].find((p) => p.role === 'client');
+        const partyId = (p) => p?.user?._id || p?.user;
+
+        dispute.status = 'resolved';
         dispute.resolution = {
             decision,
-            refundAmount: refundAmount || 0,
-            workerPenalty: workerPenalty || 'none',
-            clientPenalty: clientPenalty || 'none',
+            refundAmount,
+            workerPenalty,
+            clientPenalty,
             notes,
             resolvedBy: req.user.id,
             resolvedAt: new Date(),
         };
+        dispute.deadlines.appealDeadline = isAppeal
+            ? undefined // un appel tranche est definitif
+            : new Date(Date.now() + DEADLINES.appeal * 60 * 60 * 1000);
 
-        dispute.status = 'resolved';
-        dispute.deadlines.appealDeadline = new Date(Date.now() + DEADLINES.appeal * 60 * 60 * 1000);
+        // --- Appel : defaire ce que la premiere decision a fait a l'appelant ---
+        let appealUpheld = false;
+        if (isAppeal) {
+            const appellantId = String(dispute.appeal?.appealedBy || '');
+            const appellantIsClaimant = appellantId === String(partyId(dispute.claimant));
+            appealUpheld = appellantIsClaimant ? favoredClaimant : RESPONDENT_WINS.includes(decision);
 
-        // Traiter le remboursement si nécessaire
-        if (refundAmount > 0 && dispute.reservation) {
+            dispute.appeal.appealResolution = {
+                decision: appealUpheld ? 'upheld' : 'rejected',
+                notes,
+                resolvedBy: req.user.id,
+                resolvedAt: new Date(),
+            };
+
+            // L'ancienne decision compte en moins dans les statistiques
+            await updateOutcomeStats(dispute, CLAIMANT_WINS.includes(previous.decision), -1);
+
+            if (appealUpheld) {
+                const appellant = appellantIsClaimant ? dispute.claimant : dispute.respondent;
+                // Sa sanction de la premiere decision est levee
+                const previousPenalty = appellant.role === 'worker' ? previous.workerPenalty : previous.clientPenalty;
+                await liftPenalty(partyId(appellant), previousPenalty, dispute._id);
+
+                if (appellant.role === 'worker' && reservation) {
+                    // Sa part reprise lui est rendue (le client garde son remboursement)
+                    if (previous.workerShareRecovered > 0) {
+                        const restored = await restoreWorkerShare(reservation, previous.workerShareRecovered, `dispute_${dispute._id}`);
+                        if (restored.error) {
+                            await notifyAllAdmins(
+                                'Part du déneigeur à rendre',
+                                `Appel gagné par le déneigeur (litige #${dispute._id}) : sa part de ${previous.workerShareRecovered.toFixed(2)} $ n'a pas pu lui être rendue (${restored.error}).`,
+                                'systemNotification',
+                                { disputeId: dispute._id.toString() }
+                            );
+                        }
+                    }
+                    // Absence reconnue automatiquement : ses points de fiabilite sont retires
+                    if (dispute.type === 'no_show') {
+                        await cancelIncident(partyId(appellant), reservation._id);
+                    }
+                }
+            }
+        }
+
+        // --- Remboursement (une seule fois par decision) ---
+        let refundFailed = false;
+        if (refundAmount > 0) {
             const refundResult = await processRefund(
-                dispute.reservation,
+                reservation,
                 refundAmount,
                 `Litige résolu: ${decision}`,
-                { chargeWorker: dispute.respondent?.role === 'worker' }
+                {
+                    // La part du deneigeur n'est reprise que s'il perd : defendeur
+                    // condamne, ou plaignant d'un "vehicule introuvable" (frais
+                    // rendus au client) qui n'obtient pas gain de cause
+                    chargeWorker: dispute.respondent?.role === 'worker'
+                        ? !RESPONDENT_WINS.includes(decision)
+                        : dispute.type === 'vehicle_not_found' && !CLAIMANT_WINS.includes(decision),
+                    idempotencyKey: `dispute_refund_${dispute._id}_${isAppeal ? 'appeal' : 'initial'}`,
+                }
             );
 
             if (refundResult.success) {
                 dispute.resolution.refundProcessed = true;
                 dispute.resolution.refundProcessedAt = new Date();
                 dispute.resolution.stripeRefundId = refundResult.refundId;
-            }
-        }
-
-        // Appliquer les pénalités
-        if (workerPenalty && workerPenalty !== 'none') {
-            const workerId = dispute.respondent.role === 'worker'
-                ? dispute.respondent.user._id
-                : dispute.claimant.user._id;
-            await applyPenalty(workerId, workerPenalty, `Litige #${dispute._id}: ${notes || decision}`, req.user.id);
-        }
-
-        if (clientPenalty && clientPenalty !== 'none') {
-            const clientId = dispute.claimant.role === 'client'
-                ? dispute.claimant.user._id
-                : dispute.respondent.user._id;
-            await applyPenalty(clientId, clientPenalty, `Litige #${dispute._id}: ${notes || decision}`, req.user.id);
-        }
-
-        // Mettre à jour les stats des utilisateurs
-        const favoredClaimant = ['favor_claimant', 'full_refund'].includes(decision);
-
-        if (dispute.claimant.role === 'client') {
-            await User.findByIdAndUpdate(dispute.claimant.user._id, {
-                $inc: {
-                    [`clientProfile.disputes${favoredClaimant ? 'Won' : 'Lost'}`]: 1,
-                },
-            });
-        } else {
-            await User.findByIdAndUpdate(dispute.claimant.user._id, {
-                $inc: {
-                    [`workerProfile.disputes${favoredClaimant ? 'Won' : 'Lost'}`]: 1,
-                },
-            });
-        }
-
-        if (dispute.respondent.role === 'worker') {
-            await User.findByIdAndUpdate(dispute.respondent.user._id, {
-                $inc: {
-                    [`workerProfile.disputes${!favoredClaimant ? 'Won' : 'Lost'}`]: 1,
-                },
-            });
-
-            // Si no-show confirmé, mettre à jour le statut
-            if (dispute.type === 'no_show' && favoredClaimant) {
-                await User.findOneAndUpdate(
-                    {
-                        _id: dispute.respondent.user._id,
-                        'workerProfile.noShowHistory.disputeId': dispute._id,
-                    },
-                    {
-                        $set: {
-                            'workerProfile.noShowHistory.$.resolved': true,
-                            'workerProfile.noShowHistory.$.resolution': 'confirmed',
-                        },
-                    }
+                dispute.resolution.workerShareRecovered = refundResult.workerShareRecovered || 0;
+            } else {
+                refundFailed = true;
+                dispute.resolution.refundError = refundResult.error;
+                await notifyAllAdmins(
+                    'Remboursement de litige refusé',
+                    `Le remboursement de ${refundAmount.toFixed(2)} $ du litige #${dispute._id} a été refusé par Stripe (${refundResult.error}). Refaites-le depuis la fiche de la réservation.`,
+                    'systemNotification',
+                    { disputeId: dispute._id.toString() }
                 );
             }
-        } else {
-            await User.findByIdAndUpdate(dispute.respondent.user._id, {
-                $inc: {
-                    [`clientProfile.disputes${!favoredClaimant ? 'Won' : 'Lost'}`]: 1,
-                },
-            });
         }
 
-        // Mettre à jour la réservation
-        if (dispute.reservation) {
-            await Reservation.findByIdAndUpdate(dispute.reservation._id, {
+        // --- Sanctions ---
+        if (workerPenalty !== 'none' && workerParty) {
+            await applyPenalty(partyId(workerParty), workerPenalty, `Litige #${dispute._id}: ${notes || decision}`, req.user.id);
+        }
+        if (clientPenalty !== 'none' && clientParty) {
+            await applyPenalty(partyId(clientParty), clientPenalty, `Litige #${dispute._id}: ${notes || decision}`, req.user.id);
+        }
+
+        // --- Statistiques ---
+        await updateOutcomeStats(dispute, favoredClaimant, 1);
+
+        if (dispute.type === 'no_show' && dispute.respondent.role === 'worker') {
+            const wasConfirmed = isAppeal && CLAIMANT_WINS.includes(previous.decision);
+            await setNoShowOutcome(partyId(dispute.respondent), dispute._id, favoredClaimant, wasConfirmed);
+        }
+
+        if (reservation) {
+            await Reservation.findByIdAndUpdate(reservation._id, {
                 'dispute.disputeStatus': 'resolved',
                 'dispute.disputeResolvedAt': new Date(),
                 'noShow.confirmed': dispute.type === 'no_show' && favoredClaimant,
@@ -1434,34 +1725,61 @@ exports.resolveDispute = async (req, res) => {
             });
         }
 
-        dispute.addHistory('resolved', `Résolu: ${decision}`, req.user.id);
+        dispute.addHistory(
+            isAppeal ? 'appeal_resolved' : 'resolved',
+            isAppeal ? `Appel ${appealUpheld ? 'accepté' : 'rejeté'} : ${decision}` : `Résolu: ${decision}`,
+            req.user.id
+        );
         await dispute.save();
 
-        // Générer les messages de notification personnalisés
-        const claimantNotification = generateClaimantNotification(decision, refundAmount, dispute.type);
+        // --- Notifications ---
+        const claimantNotification = generateClaimantNotification(decision, refundAmount, dispute.type, { refundFailed });
         const respondentNotification = generateRespondentNotification(decision, workerPenalty, dispute.type, dispute.claimant.role);
+        // Vehicule introuvable : dire clairement ce qui arrive aux frais
+        if (dispute.type === 'vehicle_not_found') {
+            if (RESPONDENT_WINS.includes(decision) || refundAmount > 0) {
+                claimantNotification.message = refundAmount > 0
+                    ? `Après examen, le véhicule était bien accessible : les frais d’annulation (${refundAmount.toFixed(2)} $) sont rendus au client et votre compensation est reprise. Vous pouvez faire appel dans les ${DEADLINES.appeal} h.`
+                    : `Après examen, le véhicule était bien accessible. Vous pouvez faire appel dans les ${DEADLINES.appeal} h.`;
+                respondentNotification.message = refundAmount > 0 && !refundFailed
+                    ? `Votre contestation est acceptée : les frais d’annulation de ${refundAmount.toFixed(2)} $ vous sont remboursés.`
+                    : `Votre contestation est acceptée.${refundAmount > 0 ? ' Le remboursement des frais est en cours.' : ''}`;
+            } else {
+                claimantNotification.message = 'Après examen, votre annulation pour véhicule introuvable est confirmée : vous gardez votre compensation.';
+                respondentNotification.message = `Après examen, le véhicule n’a pas pu être trouvé à l’adresse indiquée : les frais d’annulation sont maintenus. Vous pouvez faire appel dans les ${DEADLINES.appeal} h.`;
+            }
+        }
+        if (isAppeal) {
+            const verdict = appealUpheld
+                ? ' Suite à l\'appel, la décision précédente a été révisée.'
+                : ' Suite à l\'appel, la décision précédente est maintenue. Cette décision est définitive.';
+            claimantNotification.message += verdict;
+            respondentNotification.message += verdict;
+        }
 
-        // Notifier le plaignant
         await sendNotification(
-            dispute.claimant.user._id,
+            partyId(dispute.claimant),
             claimantNotification.title,
             claimantNotification.message,
             'dispute',
-            { disputeId: dispute._id, decision, refundAmount }
+            { disputeId: dispute._id, decision, refundAmount },
+            { email: true },
         );
-
-        // Notifier le défenseur
         await sendNotification(
-            dispute.respondent.user._id,
+            partyId(dispute.respondent),
             respondentNotification.title,
             respondentNotification.message,
             'dispute',
-            { disputeId: dispute._id, decision }
+            { disputeId: dispute._id, decision },
+            { email: true },
         );
 
         res.json({
             success: true,
-            message: 'Litige résolu avec succès',
+            message: refundFailed
+                ? 'Litige résolu, mais le remboursement a été refusé par Stripe : refaites-le depuis la fiche de la réservation.'
+                : 'Litige résolu avec succès',
+            refundFailed,
             dispute,
         });
     } catch (error) {
@@ -1505,83 +1823,6 @@ exports.addAdminNote = async (req, res) => {
         });
     } catch (error) {
         console.error('Error adding admin note:', error);
-        res.status(500).json({
-            success: false,
-            message: error.message,
-        });
-    }
-};
-
-// @desc    Résoudre un appel (admin)
-// @route   POST /api/disputes/:id/resolve-appeal
-// @access  Private (admin only)
-exports.resolveAppeal = async (req, res) => {
-    try {
-        const { decision, notes, newRefundAmount, newWorkerPenalty, newClientPenalty } = req.body;
-
-        const dispute = await Dispute.findById(req.params.id);
-
-        if (!dispute) {
-            return res.status(404).json({
-                success: false,
-                message: 'Litige non trouvé',
-            });
-        }
-
-        if (dispute.status !== 'appealed') {
-            return res.status(400).json({
-                success: false,
-                message: 'Ce litige n\'est pas en appel',
-            });
-        }
-
-        // Enregistrer la résolution de l'appel
-        dispute.appeal.appealResolution = {
-            decision,
-            notes,
-            resolvedBy: req.user.id,
-            resolvedAt: new Date(),
-        };
-
-        // Si l'appel est accepté, modifier la résolution originale
-        if (decision === 'upheld') {
-            // Annuler la décision originale
-            dispute.resolution.decision = 'appeal_overturned';
-
-            // Traiter les nouvelles pénalités/remboursements si spécifiés
-            if (newRefundAmount !== undefined) {
-                const reservation = await Reservation.findById(dispute.reservation);
-                if (reservation && newRefundAmount > 0) {
-                    await processRefund(reservation, newRefundAmount, 'Appel accepté', {
-                        chargeWorker: dispute.respondent?.role === 'worker',
-                    });
-                }
-            }
-        }
-
-        dispute.status = 'resolved';
-        dispute.addHistory('appeal_resolved', `Appel ${decision === 'upheld' ? 'accepté' : 'rejeté'}`, req.user.id);
-        await dispute.save();
-
-        // Générer une notification d'appel personnalisée
-        const appealNotification = generateAppealNotification(decision, notes, newRefundAmount);
-
-        // Notifier la personne qui a fait appel
-        await sendNotification(
-            dispute.appeal.appealedBy,
-            appealNotification.title,
-            appealNotification.message,
-            'dispute',
-            { disputeId: dispute._id, appealDecision: decision }
-        );
-
-        res.json({
-            success: true,
-            message: 'Appel traité avec succès',
-            dispute,
-        });
-    } catch (error) {
-        console.error('Error resolving appeal:', error);
         res.status(500).json({
             success: false,
             message: error.message,
@@ -1978,5 +2219,253 @@ exports.getDisputeTypes = async (req, res) => {
             success: false,
             message: error.message,
         });
+    }
+};
+
+// --- Echanges entre l'equipe et les parties ---
+
+const MESSAGE_TYPE_LABELS = {
+    no_show: 'absence du déneigeur',
+    incomplete_work: 'travail incomplet',
+    quality_issue: 'qualité du travail',
+    late_arrival: 'retard',
+    damage: 'dommages',
+    wrong_location: 'mauvais emplacement',
+    overcharge: 'surfacturation',
+    unprofessional: 'comportement inapproprié',
+    payment_issue: 'problème de paiement',
+    vehicle_not_found: 'véhicule introuvable',
+    other: 'autre motif',
+};
+const MAX_MESSAGE_LENGTH = 2000;
+const CLOSED_STATUSES = ['resolved', 'closed'];
+
+const partyUserId = (p) => p?.user?._id || p?.user;
+
+const cleanText = (text) => (typeof text === 'string' ? text.trim() : '');
+
+/** Cote de l'utilisateur dans le litige : 'claimant', 'respondent' ou null. */
+const sideOf = (dispute, userId) => {
+    if (String(partyUserId(dispute.claimant)) === String(userId)) return 'claimant';
+    if (String(partyUserId(dispute.respondent)) === String(userId)) return 'respondent';
+    return null;
+};
+
+// @desc    Ecrire au client, au deneigeur ou aux deux (admin)
+// @route   POST /api/disputes/:id/admin-message
+// @access  Private (admin)
+exports.sendAdminMessage = async (req, res) => {
+    try {
+        const text = cleanText(req.body.text);
+        const { to } = req.body;
+        if (!['claimant', 'respondent', 'both'].includes(to)) {
+            return res.status(400).json({ success: false, code: 'INVALID_RECIPIENT', message: 'Choisissez le destinataire : plaignant, défendeur ou les deux.' });
+        }
+        if (!text || text.length > MAX_MESSAGE_LENGTH) {
+            return res.status(400).json({ success: false, code: 'INVALID_MESSAGE', message: `Le message doit contenir entre 1 et ${MAX_MESSAGE_LENGTH} caractères.` });
+        }
+
+        const dispute = await Dispute.findById(req.params.id);
+        if (!dispute) {
+            return res.status(404).json({ success: false, message: 'Litige non trouvé' });
+        }
+
+        const sides = to === 'both' ? ['claimant', 'respondent'] : [to];
+        for (const audience of sides) {
+            dispute.messages.push({ author: req.user.id, authorRole: 'admin', audience, text });
+        }
+        dispute.addHistory('message_sent', `Message de l'équipe au ${to === 'both' ? 'plaignant et au défendeur' : to === 'claimant' ? 'plaignant' : 'défendeur'}`, req.user.id);
+        await dispute.save();
+
+        const typeLabel = MESSAGE_TYPE_LABELS[dispute.type] || 'votre litige';
+        for (const audience of sides) {
+            await sendNotification(
+                partyUserId(dispute[audience]),
+                '💬 Message de l’équipe Déneige Auto',
+                `À propos du litige « ${typeLabel} » :\n\n${text}`,
+                'dispute',
+                { disputeId: dispute._id, reservationId: dispute.reservation, kind: 'admin_message' },
+                { email: true },
+            );
+        }
+
+        res.status(201).json({ success: true, messages: dispute.messages });
+    } catch (error) {
+        console.error('Error sending admin message:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// @desc    Repondre a l'equipe dans son fil (plaignant ou defendeur)
+// @route   POST /api/disputes/:id/messages
+// @access  Private
+exports.sendPartyMessage = async (req, res) => {
+    try {
+        const text = cleanText(req.body.text);
+        if (!text || text.length > MAX_MESSAGE_LENGTH) {
+            return res.status(400).json({ success: false, code: 'INVALID_MESSAGE', message: `Le message doit contenir entre 1 et ${MAX_MESSAGE_LENGTH} caractères.` });
+        }
+
+        const dispute = await Dispute.findById(req.params.id);
+        if (!dispute) {
+            return res.status(404).json({ success: false, message: 'Litige non trouvé' });
+        }
+        const audience = sideOf(dispute, req.user.id);
+        if (!audience) {
+            return res.status(403).json({ success: false, message: 'Accès non autorisé' });
+        }
+        if (CLOSED_STATUSES.includes(dispute.status)) {
+            return res.status(409).json({ success: false, code: 'DISPUTE_CLOSED', message: 'Ce litige est terminé : vous ne pouvez plus y écrire. Pour une nouvelle question, contactez le support.' });
+        }
+
+        const role = dispute[audience].role === 'worker' ? 'worker' : 'client';
+        dispute.messages.push({ author: req.user.id, authorRole: role, audience, text });
+        dispute.addHistory('message_sent', `Message du ${audience === 'claimant' ? 'plaignant' : 'défendeur'} à l'équipe`, req.user.id);
+        await dispute.save();
+
+        const who = role === 'worker' ? 'Le déneigeur' : 'Le client';
+        await notifyAllAdmins(
+            `💬 ${who} a répondu dans un litige`,
+            text.length > 300 ? `${text.slice(0, 299)}…` : text,
+            'dispute',
+            { disputeId: dispute._id.toString() },
+        );
+        emitToAdmins('dispute:message', { disputeId: dispute._id.toString(), audience });
+
+        res.status(201).json({
+            success: true,
+            messages: dispute.messages.filter((m) => m.audience === audience),
+        });
+    } catch (error) {
+        console.error('Error sending party message:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// --- Litiges regroupes par reservation (admin) ---
+
+const PRIORITY_RANK = { low: 1, medium: 2, high: 3, urgent: 4 };
+const STATUS_RANK = { closed: 0, resolved: 1, under_review: 2, pending_response: 3, open: 4, appealed: 5, escalated: 6 };
+const rankToKey = (ranks, rank) => Object.keys(ranks).find((k) => ranks[k] === rank);
+const rankSwitch = (field, ranks) => ({
+    $switch: {
+        branches: Object.entries(ranks).map(([key, rank]) => ({ case: { $eq: [field, key] }, then: rank })),
+        default: 0,
+    },
+});
+
+// @desc    Une ligne par reservation : ses litiges, la priorite la plus haute,
+//          le statut le plus urgent et l'echeance la plus proche
+// @route   GET /api/disputes/admin/by-reservation
+// @access  Private (admin)
+exports.getDisputeGroups = async (req, res) => {
+    try {
+        const { status, type, priority } = req.query;
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+
+        // Une reservation apparait des qu'un de ses litiges correspond aux filtres
+        const filter = {};
+        if (status) filter.status = status;
+        if (type) filter.type = type;
+        if (priority) filter.priority = priority;
+        const reservationIds = await Dispute.distinct('reservation', filter);
+
+        const [result] = await Dispute.aggregate([
+            { $match: { reservation: { $in: reservationIds } } },
+            {
+                $addFields: {
+                    pRank: rankSwitch('$priority', PRIORITY_RANK),
+                    sRank: rankSwitch('$status', STATUS_RANK),
+                    isOpen: { $not: [{ $in: ['$status', CLOSED_STATUSES] }] },
+                },
+            },
+            { $sort: { createdAt: 1 } },
+            {
+                $group: {
+                    _id: '$reservation',
+                    disputes: { $push: { _id: '$_id', type: '$type', status: '$status', priority: '$priority', createdAt: '$createdAt' } },
+                    count: { $sum: 1 },
+                    openCount: { $sum: { $cond: ['$isOpen', 1, 0] } },
+                    maxPriority: { $max: { $cond: ['$isOpen', '$pRank', 0] } },
+                    anyPriority: { $max: '$pRank' },
+                    maxStatus: { $max: '$sRank' },
+                    nextDeadline: { $min: { $cond: ['$isOpen', '$deadlines.resolutionDeadline', null] } },
+                    lastActivity: { $max: '$updatedAt' },
+                },
+            },
+            {
+                $addFields: {
+                    hasOpen: { $gt: ['$openCount', 0] },
+                    deadlineSort: { $ifNull: ['$nextDeadline', new Date('9999-12-31')] },
+                },
+            },
+            // Dossiers ouverts d'abord, les plus urgents en tete
+            { $sort: { hasOpen: -1, maxPriority: -1, deadlineSort: 1, lastActivity: -1 } },
+            {
+                $facet: {
+                    total: [{ $count: 'n' }],
+                    items: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+                },
+            },
+        ]);
+
+        const items = result?.items || [];
+        const total = result?.total?.[0]?.n || 0;
+        const reservations = await Reservation.find({ _id: { $in: items.map((g) => g._id) } })
+            .select('totalPrice refundAmount status departureTime location.address userId workerId')
+            .populate('userId', 'firstName lastName')
+            .populate('workerId', 'firstName lastName')
+            .lean();
+        const byId = new Map(reservations.map((r) => [String(r._id), r]));
+
+        res.json({
+            success: true,
+            groups: items.map((g) => {
+                const r = byId.get(String(g._id));
+                return {
+                    reservation: r
+                        ? {
+                            _id: r._id,
+                            totalPrice: r.totalPrice,
+                            refundAmount: r.refundAmount,
+                            status: r.status,
+                            departureTime: r.departureTime,
+                            address: r.location?.address,
+                            client: r.userId,
+                            worker: r.workerId,
+                        }
+                        : { _id: g._id },
+                    disputes: g.disputes,
+                    count: g.count,
+                    openCount: g.openCount,
+                    priority: rankToKey(PRIORITY_RANK, g.hasOpen ? g.maxPriority : g.anyPriority) || 'medium',
+                    status: rankToKey(STATUS_RANK, g.maxStatus) || 'open',
+                    nextDeadline: g.nextDeadline,
+                    lastActivity: g.lastActivity,
+                };
+            }),
+            pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
+        });
+    } catch (error) {
+        console.error('Error grouping disputes:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// @desc    Tous les litiges d'une reservation (dossier admin)
+// @route   GET /api/disputes/admin/reservation/:reservationId
+// @access  Private (admin)
+exports.getReservationDisputes = async (req, res) => {
+    try {
+        const disputes = await Dispute.find({ reservation: req.params.reservationId })
+            .populate('reservation', 'departureTime totalPrice refundAmount status location.address')
+            .populate('claimant.user', 'firstName lastName email')
+            .populate('respondent.user', 'firstName lastName email')
+            .sort({ createdAt: 1 });
+        res.json({ success: true, disputes });
+    } catch (error) {
+        console.error('Error getting reservation disputes:', error);
+        res.status(500).json({ success: false, message: error.message });
     }
 };

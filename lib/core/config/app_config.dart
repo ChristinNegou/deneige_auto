@@ -21,8 +21,13 @@ class AppConfig {
   static String get adminWebUrl =>
       Uri.parse(apiBaseUrl).replace(path: '/admin').toString();
 
+  /// URL de l'API forcee au lancement, prioritaire sur l'environnement :
+  /// flutter run --dart-define=API_URL=http://192.168.4.37:3000/api
+  static const String _apiUrlOverride = String.fromEnvironment('API_URL');
+
   /// Retourne l'URL de base de l'API selon l'environnement actif.
   static String get apiBaseUrl {
+    if (_apiUrlOverride.isNotEmpty) return _apiUrlOverride;
     switch (environment) {
       case 'production':
         return 'https://deneigeauto-production.up.railway.app/api';
@@ -30,7 +35,8 @@ class AppConfig {
         return 'https://staging-api.deneige-auto.com/v1';
       default:
         // Pour téléphone physique, utilisez l'adresse IP locale du PC
-        return 'http://192.168.40.228:3000/api';
+        // (ou passez --dart-define=API_URL=... si elle change).
+        return 'http://192.168.4.37:3000/api';
     }
   }
 
@@ -50,6 +56,11 @@ class AppConfig {
   static const String defaultCity = 'Trois-Rivières';
   static const String defaultCountryCode = 'CA';
   static const double targetLatitude = 46.3432;
+
+  /// Distance maximale (km) entre la nouvelle adresse d'une reservation
+  /// modifiee et son adresse d'origine. Meme valeur que le serveur
+  /// (backend/utils/geo.js, MAX_EDIT_DISTANCE_KM).
+  static const double maxEditDistanceKm = 20;
   static const double targetLongitude = -72.5476;
 
   /// Distance maximale des travaux proposes a un deneigeur (le serveur ne
@@ -69,6 +80,9 @@ class AppConfig {
   static const double defaultLongitude = -72.5476;
 
   // --- Regles metier ---
+  /// Reservation au plus tard dans 31 jours (MAX_BOOKING_DAYS du serveur).
+  static const int maxBookingDays = 31;
+
   static const int minReservationTimeMinutes =
       60; // 60 min avant l'heure de sortie
   static const int maxSimultaneousJobsPerWorker = 3;
@@ -146,6 +160,9 @@ class AppConfig {
   // --- Feature Flags ---
   static bool get enableWeatherAPI => true;
   static bool get enableChatFeature => false; // V2
+  /// Bulle de l'assistant IA sur les accueils client et deneigeur.
+  /// Masquee tant que la partie IA n'est pas terminee.
+  static bool get enableAIAssistant => false;
   static bool get enableFamilySharing => false; // V2
   static bool get enableMultiBuilding => false; // V2
 

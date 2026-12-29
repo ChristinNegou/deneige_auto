@@ -9,7 +9,10 @@ import '../../domain/entities/parking_spot.dart';
 import '../../domain/entities/reservation.dart';
 import '../../domain/entities/vehicle.dart';
 import '../widgets/address_autocomplete_field.dart';
+import '../widgets/service_option_info.dart';
 import '../bloc/edit_reservation_bloc.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class EditReservationPage extends StatelessWidget {
   final Reservation reservation;
@@ -37,9 +40,12 @@ class _EditReservationViewState extends State<EditReservationView> {
   final TextEditingController _addressController = TextEditingController();
   final FocusNode _addressFocus = FocusNode();
   bool _addressInitialized = false;
+  final TextEditingController _spotController = TextEditingController();
+  bool _spotInitialized = false;
 
   @override
   void dispose() {
+    _spotController.dispose();
     _addressController.dispose();
     _addressFocus.dispose();
     super.dispose();
@@ -78,11 +84,24 @@ class _EditReservationViewState extends State<EditReservationView> {
           _addressInitialized = true;
           _addressController.text = state.locationAddress!;
         }
+
+        // Emplacement actuel affiche une seule fois, au chargement
+        if (!_spotInitialized &&
+            !state.isLoadingData &&
+            state.selectedParkingSpot != null) {
+          _spotInitialized = true;
+          final spot = state.selectedParkingSpot!.spotNumber;
+          _spotController.text = spot == 'N/A' ? '' : spot;
+        }
       },
       builder: (context, state) {
         if (state.isLoadingData) {
           return Scaffold(
-            appBar: AppBar(title: Text(l10n.reservation_editTitle)),
+            appBar: GradientAppBar(
+              title: l10n.reservation_editTitle,
+              image: PromoImages.pencil,
+              colors: PromoGradients.night,
+            ),
             body: const Center(child: CircularProgressIndicator()),
           );
         }
@@ -91,7 +110,11 @@ class _EditReservationViewState extends State<EditReservationView> {
         if (state.originalReservation != null &&
             !state.originalReservation!.canBeEdited) {
           return Scaffold(
-            appBar: AppBar(title: Text(l10n.reservation_editTitle)),
+            appBar: GradientAppBar(
+              title: l10n.reservation_editTitle,
+              image: PromoImages.pencil,
+              colors: PromoGradients.night,
+            ),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24.0),
@@ -137,8 +160,10 @@ class _EditReservationViewState extends State<EditReservationView> {
         }
 
         return Scaffold(
-          appBar: AppBar(
-            title: Text(l10n.reservation_editTitle),
+          appBar: GradientAppBar(
+            title: l10n.reservation_editTitle,
+            image: PromoImages.pencil,
+            colors: PromoGradients.night,
           ),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -217,6 +242,8 @@ class _EditReservationViewState extends State<EditReservationView> {
         initialValue: _getValidVehicleValue(state),
         decoration: InputDecoration(
           labelText: l10n.reservation_selectVehicle,
+          helperText: l10n.edit_sameCategoryVehicles,
+          helperMaxLines: 2,
           prefixIcon: const Icon(Icons.directions_car_filled_outlined),
         ),
         borderRadius: BorderRadius.circular(AppTheme.radiusMD),
@@ -233,26 +260,40 @@ class _EditReservationViewState extends State<EditReservationView> {
     );
   }
 
+  /// Emplacement : le numero de place, ou la description si la reservation
+  /// a ete faite avec une description (meme format qu'a la creation).
   Widget _buildParkingSpotSection(
       BuildContext context, EditReservationState state) {
     final l10n = AppLocalizations.of(context)!;
+    final isDescription =
+        state.originalReservation?.parkingSpot.id.startsWith('custom-') ??
+            false;
     return _buildSection(
       l10n.reservation_location,
-      DropdownButtonFormField<String>(
-        initialValue: _getValidParkingSpotValue(state),
+      TextField(
+        controller: _spotController,
+        maxLength: isDescription ? 200 : 20,
+        maxLines: isDescription ? 2 : 1,
+        textCapitalization: isDescription
+            ? TextCapitalization.sentences
+            : TextCapitalization.characters,
         decoration: InputDecoration(
-          labelText: l10n.reservation_selectSpot,
+          labelText: isDescription
+              ? l10n.step1_describeLocation
+              : l10n.step1_haveSpotNumber,
           prefixIcon: const Icon(Icons.local_parking_rounded),
         ),
-        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-        items: _buildParkingSpotItems(state),
         onChanged: (value) {
-          if (value != null) {
-            final spot = _getAllParkingSpots(state).firstWhere(
-              (s) => s.id == value,
-            );
-            context.read<EditReservationBloc>().add(UpdateParkingSpot(spot));
-          }
+          final text = value.trim();
+          final now = DateTime.now();
+          context.read<EditReservationBloc>().add(UpdateParkingSpot(
+                ParkingSpot(
+                  id: '${isDescription ? 'custom' : 'manual'}-$text',
+                  spotNumber: text,
+                  createdAt: now,
+                  updatedAt: now,
+                ),
+              ));
         },
       ),
     );
@@ -264,20 +305,41 @@ class _EditReservationViewState extends State<EditReservationView> {
       BuildContext context, EditReservationState state) {
     final l10n = AppLocalizations.of(context)!;
     final bloc = context.read<EditReservationBloc>();
+    final maxKm = AppConfig.maxEditDistanceKm.round();
+    final tooFar = state.addressTooFar;
     return _buildSection(
       l10n.reservation_vehicleAddress,
-      AddressAutocompleteField(
-        controller: _addressController,
-        focusNode: _addressFocus,
-        confirmedAddress: state.addressPending ? null : state.locationAddress,
-        biasLatitude: state.locationLatitude,
-        biasLongitude: state.locationLongitude,
-        onEdited: () => bloc.add(AddressEdited()),
-        onSelected: (s) => bloc.add(UpdateLocationAddress(
-          address: s.fullAddress,
-          latitude: s.latitude,
-          longitude: s.longitude,
-        )),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AddressAutocompleteField(
+            controller: _addressController,
+            focusNode: _addressFocus,
+            confirmedAddress:
+                state.addressPending ? null : state.locationAddress,
+            // Suggestions classees autour de l'adresse d'origine
+            biasLatitude: state.originalReservation?.originLatitude ??
+                state.locationLatitude,
+            biasLongitude: state.originalReservation?.originLongitude ??
+                state.locationLongitude,
+            onEdited: () => bloc.add(AddressEdited()),
+            onSelected: (s) => bloc.add(UpdateLocationAddress(
+              address: s.fullAddress,
+              latitude: s.latitude,
+              longitude: s.longitude,
+            )),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tooFar
+                ? l10n.edit_addressTooFar(
+                    state.distanceFromOriginKm!.round(), maxKm)
+                : l10n.edit_addressLimit(maxKm),
+            style: AppTheme.bodySmall.copyWith(
+              color: tooFar ? AppTheme.error : AppTheme.textTertiary,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -336,7 +398,7 @@ class _EditReservationViewState extends State<EditReservationView> {
       context: context,
       initialDate: initialDate,
       firstDate: now,
-      lastDate: now.add(const Duration(days: 30)),
+      lastDate: now.add(Duration(days: AppConfig.maxBookingDays)),
     );
 
     if (selectedDate != null && context.mounted) {
@@ -365,69 +427,55 @@ class _EditReservationViewState extends State<EditReservationView> {
     }
   }
 
+  /// Options payees : affichees en lecture seule. Elles font partie du prix
+  /// paye, que le serveur ne laisse pas changer a la modification.
   Widget _buildServiceOptionsSection(
       BuildContext context, EditReservationState state) {
     final l10n = AppLocalizations.of(context)!;
-    final options = [
-      (
-        ServiceOption.windowScraping,
-        l10n.reservation_windowScraping,
-        l10n.service_windowScraping5,
-      ),
-      (
-        ServiceOption.doorDeicing,
-        l10n.reservation_doorDeicing,
-        l10n.service_doorDeicing3,
-      ),
-      (
-        ServiceOption.wheelClearance,
-        l10n.reservation_wheelClearing,
-        l10n.service_wheelClearing4,
-      ),
-    ];
+    final options = state.originalReservation?.serviceOptions ?? const [];
 
     return _buildSection(
       l10n.reservation_serviceOptions,
-      GlassCard(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          children: [
-            for (var i = 0; i < options.length; i++) ...[
-              if (i > 0) const Divider(indent: 56),
-              _buildServiceOptionTile(
-                context,
-                state,
-                options[i].$1,
-                options[i].$2,
-                options[i].$3,
-              ),
-            ],
-          ],
-        ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GlassCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: SizedBox(
+              width: double.infinity,
+              child: options.isEmpty
+                  ? Text(l10n.step5_noOptions, style: AppTheme.labelLarge)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final option in options)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Icon(Icons.check_rounded,
+                                    size: 18, color: AppTheme.textSecondary),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    serviceOptionInfo(l10n, option).title,
+                                    style: AppTheme.labelLarge,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.edit_optionsLocked,
+            style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildServiceOptionTile(
-    BuildContext context,
-    EditReservationState state,
-    ServiceOption option,
-    String title,
-    String price,
-  ) {
-    final isSelected = state.selectedOptions.contains(option);
-
-    return CheckboxListTile(
-      value: isSelected,
-      onChanged: (_) {
-        context
-            .read<EditReservationBloc>()
-            .add(ToggleServiceOptionEdit(option));
-      },
-      title: Text(title, style: AppTheme.labelLarge),
-      subtitle: Text(price, style: AppTheme.bodySmall),
-      controlAffinity: ListTileControlAffinity.leading,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
     );
   }
 
@@ -531,8 +579,11 @@ class _EditReservationViewState extends State<EditReservationView> {
   List<Vehicle> _getAllVehicles(EditReservationState state) {
     final allVehicles = <Vehicle>[];
 
-    // Ajouter tous les véhicules disponibles
-    allVehicles.addAll(state.availableVehicles);
+    // Seulement les vehicules de la meme categorie de prix : un autre
+    // changerait le prix paye, ce que le serveur refuse
+    final paidFactor = state.originalReservation?.vehicle.type.priceFactor;
+    allVehicles.addAll(state.availableVehicles
+        .where((v) => paidFactor == null || v.type.priceFactor == paidFactor));
 
     // Ajouter le véhicule sélectionné s'il n'est pas déjà dans la liste
     if (state.selectedVehicle != null) {
@@ -565,45 +616,5 @@ class _EditReservationViewState extends State<EditReservationView> {
     final exists = allVehicles.any((v) => v.id == state.selectedVehicle!.id);
 
     return exists ? state.selectedVehicle!.id : null;
-  }
-
-  /// Obtient toutes les places de parking (disponibles + sélectionnée actuelle)
-  List<ParkingSpot> _getAllParkingSpots(EditReservationState state) {
-    final allSpots = <ParkingSpot>[];
-
-    // Ajouter toutes les places disponibles
-    allSpots.addAll(state.availableParkingSpots);
-
-    // Ajouter la place sélectionnée si elle n'est pas déjà dans la liste
-    if (state.selectedParkingSpot != null) {
-      final isAlreadyInList =
-          allSpots.any((s) => s.id == state.selectedParkingSpot!.id);
-      if (!isAlreadyInList) {
-        allSpots.add(state.selectedParkingSpot!);
-      }
-    }
-
-    return allSpots;
-  }
-
-  /// Construit les items du dropdown places de parking
-  List<DropdownMenuItem<String>> _buildParkingSpotItems(
-      EditReservationState state) {
-    return _getAllParkingSpots(state).map((spot) {
-      return DropdownMenuItem(
-        value: spot.id,
-        child: Text(spot.displayName),
-      );
-    }).toList();
-  }
-
-  /// Obtient une valeur valide pour le dropdown places de parking
-  String? _getValidParkingSpotValue(EditReservationState state) {
-    if (state.selectedParkingSpot == null) return null;
-
-    final allSpots = _getAllParkingSpots(state);
-    final exists = allSpots.any((s) => s.id == state.selectedParkingSpot!.id);
-
-    return exists ? state.selectedParkingSpot!.id : null;
   }
 }

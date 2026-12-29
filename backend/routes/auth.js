@@ -12,6 +12,8 @@ const Vehicle = require('../models/Vehicle');
 const Notification = require('../models/Notification');
 const SupportRequest = require('../models/SupportRequest');
 const PhoneVerification = require('../models/PhoneVerification');
+const Reservation = require('../models/Reservation');
+const Dispute = require('../models/Dispute');
 const { protect } = require('../middleware/auth');
 const { sendPasswordResetEmail } = require('../config/email');
 const { authLimiter, registrationLimiter, forgotPasswordLimiter } = require('../middleware/rateLimiter');
@@ -25,6 +27,7 @@ const {
 const { profilePhotoUpload, handleMulterError } = require('../middleware/fileUpload');
 const { uploadFromBuffer } = require('../config/cloudinary');
 const { formatPhoneNumber } = require('../services/twilioService');
+const { clearExpiredSuspension } = require('../utils/suspension');
 
 // --- Génération de tokens ---
 
@@ -170,7 +173,8 @@ router.post('/login', authLimiter, validateLogin, async (req, res) => {
             });
         }
 
-        // Vérifier si l'utilisateur est suspendu
+        // Vérifier si l'utilisateur est suspendu (levee a sa date de fin)
+        await clearExpiredSuspension(user);
         if (user.isSuspended) {
             const suspendedUntilStr = user.suspendedUntil
                 ? user.suspendedUntil.toLocaleDateString('fr-CA')
@@ -262,7 +266,8 @@ router.post('/refresh-token', authLimiter, async (req, res) => {
             });
         }
 
-        // Vérifier si l'utilisateur est suspendu
+        // Vérifier si l'utilisateur est suspendu (levee a sa date de fin)
+        await clearExpiredSuspension(user);
         if (user.isSuspended) {
             return res.status(403).json({
                 success: false,
@@ -365,7 +370,8 @@ router.post('/forgot-password', forgotPasswordLimiter, validateForgotPassword, a
 
             return res.status(500).json({
                 success: false,
-                message: 'Erreur lors de l\'envoi de l\'email',
+                code: 'EMAIL_NOT_SENT',
+                message: 'Le courriel n’a pas pu être envoyé. Réessayez dans quelques minutes.',
             });
         }
     } catch (error) {
@@ -412,7 +418,8 @@ router.put('/reset-password/:resetToken', authLimiter, validateResetPassword, as
         if (!user) {
             return res.status(400).json({
                 success: false,
-                message: 'Token invalide, expiré ou déjà utilisé',
+                code: 'RESET_LINK_INVALID',
+                message: 'Ce lien est expiré ou a déjà servi. Demandez un nouveau lien depuis l’application.',
             });
         }
 
@@ -421,7 +428,15 @@ router.put('/reset-password/:resetToken', authLimiter, validateResetPassword, as
         user.resetPasswordToken = undefined;
         user.resetPasswordExpire = undefined;
         user.resetTokenUsed = true; // Marquer comme utilisé pour empêcher la réutilisation
+        // Ferme les sessions ouvertes ailleurs (quelqu'un a peut-etre le mot
+        // de passe) : jetons emis avant ce moment refuses, renouvellement coupe.
+        // Une seconde de marge : l'heure d'un jeton est arrondie a la seconde.
+        user.passwordChangedAt = new Date(Date.now() - 1000);
+        user.refreshToken = undefined;
+        user.refreshTokenExpire = undefined;
         await user.save();
+        // Connexions temps reel deja ouvertes : coupees aussi
+        req.app.get('io')?.in(`user:${user._id}`).disconnectSockets(true);
 
         // Générer un nouveau token JWT
         const token = generateToken(user._id, user.role);
@@ -515,6 +530,28 @@ router.post('/logout', protect, async (req, res) => {
 router.put('/update-profile', protect, validateUpdateProfile, async (req, res) => {
     try {
         const { firstName, lastName, phoneNumber, photoUrl } = req.body;
+
+        // Deneigeur verifie : son nom est celui de sa piece d'identite
+        const verification = req.user.workerProfile?.identityVerification;
+        const verified = req.user.role === 'snowWorker' && verification?.status === 'approved';
+        const nameChanged = (firstName !== undefined && firstName.trim() !== (req.user.firstName || ''))
+            || (lastName !== undefined && lastName.trim() !== (req.user.lastName || ''));
+        if (verified && nameChanged) {
+            return res.status(400).json({
+                success: false,
+                code: 'NAME_LOCKED',
+                message: 'Votre nom est vérifié avec votre pièce d’identité. Contactez le support pour le modifier.',
+            });
+        }
+
+        // Un nouveau numero passe par le code SMS (/phone/send-change-code)
+        if (phoneNumber && formatPhoneNumber(phoneNumber) !== (req.user.phoneNumber ? formatPhoneNumber(req.user.phoneNumber) : null)) {
+            return res.status(400).json({
+                success: false,
+                code: 'PHONE_VERIFICATION_REQUIRED',
+                message: 'Confirmez votre nouveau numéro avec le code reçu par SMS.',
+            });
+        }
 
         // Si le numéro de téléphone est fourni et différent, vérifier qu'il n'est pas déjà utilisé
         if (phoneNumber) {
@@ -814,6 +851,38 @@ router.put('/preferences', protect, async (req, res) => {
  * Requiert la confirmation par mot de passe.
  * @param {string} req.body.password - Mot de passe pour confirmer la suppression
  */
+/** Raison d'empecher la suppression du compte, ou null. */
+const accountDeletionBlocker = async (userId) => {
+    const active = await Reservation.exists({
+        $or: [{ userId }, { workerId: userId }],
+        status: { $in: ['pending', 'assigned', 'enRoute', 'inProgress'] },
+    });
+    if (active) {
+        return {
+            code: 'ACTIVE_RESERVATIONS',
+            message: 'Vous avez une réservation ou un travail en cours. Annulez-le ou attendez qu’il soit terminé avant de supprimer votre compte.',
+        };
+    }
+    const dispute = await Dispute.exists({
+        $or: [{ 'claimant.user': userId }, { 'respondent.user': userId }],
+        status: { $nin: ['resolved', 'closed'] },
+    });
+    if (dispute) {
+        return {
+            code: 'OPEN_DISPUTE',
+            message: 'Un litige vous concernant est en cours. Vous pourrez supprimer votre compte une fois qu’il sera tranché.',
+        };
+    }
+    const refund = await Reservation.exists({ userId, paymentStatus: 'pending_refund' });
+    if (refund) {
+        return {
+            code: 'PENDING_REFUND',
+            message: 'Un remboursement vous est encore dû. Vous pourrez supprimer votre compte une fois qu’il sera versé.',
+        };
+    }
+    return null;
+};
+
 router.delete('/account', protect, async (req, res) => {
     try {
         const { password } = req.body;
@@ -845,8 +914,14 @@ router.delete('/account', protect, async (req, res) => {
             });
         }
 
-        // Supprimer les données associées à l'utilisateur
+        // Rien ne doit rester en suspens : une reservation active perdrait
+        // son client (ou son deneigeur), un litige une partie, un remboursement
+        // son destinataire.
         const userId = req.user.id;
+        const blocker = await accountDeletionBlocker(userId);
+        if (blocker) {
+            return res.status(409).json({ success: false, ...blocker });
+        }
 
         // Supprimer en parallèle pour de meilleures performances
         const deletionResults = await Promise.allSettled([

@@ -10,6 +10,8 @@ import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/worker_job.dart';
 import '../bloc/worker_jobs_bloc.dart';
 import '../widgets/shimmer_loading.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 enum _Filter { all, completed, cancelled }
 
@@ -78,11 +80,10 @@ class _WorkerHistoryViewState extends State<_WorkerHistoryView> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        backgroundColor: AppTheme.background,
-        surfaceTintColor: Colors.transparent,
-        title: Text(l10n.worker_history, style: AppTheme.labelLarge),
-        centerTitle: true,
+      appBar: GradientAppBar(
+        title: l10n.worker_history,
+        image: PromoImages.chequeredFlag,
+        colors: PromoGradients.ember,
       ),
       body: Column(
         children: [

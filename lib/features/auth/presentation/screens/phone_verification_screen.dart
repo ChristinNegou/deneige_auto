@@ -8,6 +8,8 @@ import '../../../../l10n/app_localizations.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 /// Écran de vérification du numéro de téléphone par SMS OTP
 class PhoneVerificationScreen extends StatefulWidget {
@@ -215,10 +217,10 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       },
       child: Scaffold(
         backgroundColor: AppTheme.background,
-        appBar: AppBar(
-          title:
-              Text(l10n.phoneVerification_title, style: AppTheme.labelMedium),
-          centerTitle: true,
+        appBar: GradientAppBar(
+          title: l10n.phoneVerification_title,
+          image: PromoImages.mobilePhone,
+          colors: PromoGradients.teal,
         ),
         body: SafeArea(
           child: SingleChildScrollView(
@@ -325,16 +327,21 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                           controller: _controllers[index],
                           focusNode: _focusNodes[index],
                           textAlign: TextAlign.center,
+                          textAlignVertical: TextAlignVertical.center,
                           keyboardType: TextInputType.number,
                           maxLength: 1,
                           style: TextStyle(
-                            fontSize: 28,
+                            fontSize: 26,
+                            height: 1.2,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: -0.6,
                             color: AppTheme.textPrimary,
                           ),
                           decoration: InputDecoration(
                             counterText: '',
+                            // Sans marge interne : celle du theme (16 px de
+                            // chaque cote) coupait le chiffre dans la case.
+                            contentPadding: EdgeInsets.zero,
+                            isDense: true,
                             filled: true,
                             fillColor: AppTheme.surfaceContainer,
                             border: OutlineInputBorder(

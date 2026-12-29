@@ -4,6 +4,22 @@
  * @module middleware/validators
  */
 
+
+/**
+ * Preuves de litige : seulement des photos envoyees par l'app (stockage
+ * Cloudinary, dossier des litiges), pas n'importe quelle adresse web.
+ */
+const isDisputePhotoUrl = (url) => {
+    if (typeof url !== 'string') return false;
+    let parsed;
+    try { parsed = new URL(url); } catch { return false; }
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') return false;
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+    if (cloud && !parsed.pathname.startsWith(`/${cloud}/`)) return false;
+    return parsed.pathname.includes('/deneige-auto/disputes/');
+};
+const PHOTO_MESSAGE = 'Photo invalide : ajoutez vos photos depuis l’application.';
+
 const { body, param, query, validationResult } = require('express-validator');
 
 /**
@@ -123,9 +139,13 @@ const validateResetPassword = [
         .withMessage('Token de réinitialisation requis')
         .isHexadecimal()
         .withMessage('Token invalide'),
+    // Memes regles qu'a l'inscription
     body('password')
+        .isString()
         .isLength({ min: 6 })
-        .withMessage('Le mot de passe doit contenir au moins 6 caractères'),
+        .withMessage('Le mot de passe doit contenir au moins 6 caractères')
+        .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
+        .withMessage('Le mot de passe doit contenir au moins une majuscule, une minuscule et un chiffre'),
     handleValidationErrors,
 ];
 
@@ -419,14 +439,13 @@ const validateCreateDispute = [
         .withMessage('La description est requise')
         .isLength({ min: 10, max: 2000 })
         .withMessage('La description doit contenir entre 10 et 2000 caractères'),
-    body('claimedAmount')
-        .optional()
-        .isFloat({ min: 0, max: 10000 })
-        .withMessage('Le montant réclamé doit être entre 0$ et 10,000$'),
     body('photos')
         .optional()
         .isArray({ max: 10 })
         .withMessage('Maximum 10 photos autorisées'),
+    body('photos.*')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
     body('gpsLocation.latitude')
         .optional()
         .isFloat({ min: -90, max: 90 })
@@ -451,6 +470,9 @@ const validateReportNoShow = [
         .optional()
         .isArray({ max: 10 })
         .withMessage('Maximum 10 photos autorisées'),
+    body('photos.*')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
     handleValidationErrors,
 ];
 
@@ -468,6 +490,35 @@ const validateDisputeResponse = [
         .optional()
         .isArray({ max: 10 })
         .withMessage('Maximum 10 photos autorisées'),
+    body('photos.*')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
+    handleValidationErrors,
+];
+
+const validateDisputeEvidence = [
+    param('id')
+        .isMongoId()
+        .withMessage('ID de litige invalide'),
+    body('photos')
+        .optional()
+        .isArray({ max: 10 })
+        .withMessage('Maximum 10 photos autorisées'),
+    body('photos.*')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
+    body('documents')
+        .optional()
+        .isArray({ max: 10 })
+        .withMessage('Maximum 10 documents autorisés'),
+    body('documents.*.url')
+        .custom(isDisputePhotoUrl)
+        .withMessage(PHOTO_MESSAGE),
+    body('description')
+        .optional()
+        .trim()
+        .isLength({ max: 500 })
+        .withMessage('La description ne peut pas dépasser 500 caractères'),
     handleValidationErrors,
 ];
 
@@ -492,7 +543,7 @@ const validateResolveDispute = [
         .trim()
         .notEmpty()
         .withMessage('La décision est requise')
-        .isIn(['favor_claimant', 'favor_respondent', 'partial_refund', 'full_refund', 'no_action', 'appeal_overturned'])
+        .isIn(['favor_claimant', 'favor_respondent', 'partial_refund', 'full_refund', 'no_action'])
         .withMessage('Décision invalide'),
     body('refundAmount')
         .optional()
@@ -531,7 +582,7 @@ const validateDisputePagination = [
         .withMessage('Statut invalide'),
     query('type')
         .optional()
-        .isIn(['no_show', 'incomplete_work', 'quality_issue', 'late_arrival', 'damage', 'wrong_location', 'overcharge', 'unprofessional', 'payment_issue', 'other'])
+        .isIn(['no_show', 'incomplete_work', 'quality_issue', 'late_arrival', 'damage', 'wrong_location', 'overcharge', 'unprofessional', 'payment_issue', 'vehicle_not_found', 'other'])
         .withMessage('Type invalide'),
     query('priority')
         .optional()
@@ -646,6 +697,8 @@ module.exports = {
     validateReportNoShow,
     validateDisputeResponse,
     validateDisputeAppeal,
+    validateDisputeEvidence,
+    isDisputePhotoUrl,
     validateResolveDispute,
     validateDisputePagination,
     // Admin
