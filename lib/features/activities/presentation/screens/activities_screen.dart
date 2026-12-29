@@ -7,12 +7,16 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_illustration.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../reservation/domain/entities/reservation.dart';
+import '../../../reservation/domain/entities/vehicle.dart';
+import '../../../../core/widgets/grouped_list.dart';
 import '../../../reservation/presentation/bloc/reservation_list_bloc.dart';
 import '../../../reservation/domain/usecases/get_reservations_usecase.dart';
 import '../../../reservation/domain/usecases/get_reservation_by_id_usecase.dart';
 import '../../../reservation/domain/usecases/cancel_reservation_usecase.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../vehicule/presentation/widgets/vehicle_visuals.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class ActivitiesScreen extends StatelessWidget {
   const ActivitiesScreen({super.key});
@@ -42,6 +46,13 @@ class _ActivitiesScreenContentState extends State<_ActivitiesScreenContent>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
+  /// Vehicule choisi dans les activites terminees (null = tous).
+  String? _vehicleId;
+
+  /// Periodes dont l'etat ouvert/ferme differe du defaut (seule la plus
+  /// recente est ouverte par defaut).
+  final Set<String> _toggled = {};
+
   @override
   void initState() {
     super.initState();
@@ -59,8 +70,10 @@ class _ActivitiesScreenContentState extends State<_ActivitiesScreenContent>
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(l10n.activities_title),
+      appBar: GradientAppBar(
+        title: l10n.activities_title,
+        image: PromoImages.clipboard,
+        colors: PromoGradients.night,
         bottom: TabBar(
           controller: _tabController,
           tabs: [
@@ -127,7 +140,7 @@ class _ActivitiesScreenContentState extends State<_ActivitiesScreenContent>
             controller: _tabController,
             children: [
               _buildActivityList(inProgressReservations, isCompleted: false),
-              _buildActivityList(completedReservations, isCompleted: true),
+              _buildCompletedList(completedReservations),
             ],
           );
         },
@@ -182,6 +195,88 @@ class _ActivitiesScreenContentState extends State<_ActivitiesScreenContent>
         },
       ),
     );
+  }
+
+  /// Terminees : filtre par vehicule (si plusieurs), puis rangees par
+  /// periode, la plus recente ouverte et les autres repliees.
+  Widget _buildCompletedList(List<Reservation> reservations) {
+    if (reservations.isEmpty) {
+      return _buildActivityList(reservations, isCompleted: true);
+    }
+    final l10n = AppLocalizations.of(context)!;
+
+    final vehicles = <String, Vehicle>{};
+    for (final r in reservations) {
+      vehicles.putIfAbsent(r.vehicle.id, () => r.vehicle);
+    }
+    final vehicleId = vehicles.containsKey(_vehicleId) ? _vehicleId : null;
+    final visible = vehicleId == null
+        ? reservations
+        : reservations.where((r) => r.vehicle.id == vehicleId).toList();
+    final groups = groupByPeriod<Reservation>(
+        context, visible, (r) => r.completedAt ?? r.departureTime);
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        context.read<ReservationListBloc>().add(const LoadAllReservations());
+      },
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          if (vehicles.length > 1)
+            FilterChipsBar<String?>(
+              options: [
+                FilterOption<String?>(null, l10n.activities_allVehicles,
+                    count: reservations.length),
+                for (final v in vehicles.values)
+                  FilterOption<String?>(
+                    v.id,
+                    v.licensePlate ?? '${v.make} ${v.model}',
+                    icon: vehicleTypeIcon(v.type),
+                    count:
+                        reservations.where((r) => r.vehicle.id == v.id).length,
+                  ),
+              ],
+              selected: vehicleId,
+              onSelected: (id) => setState(() {
+                _vehicleId = id;
+                _toggled.clear();
+              }),
+            ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < groups.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: CollapsibleSection(
+                key: ValueKey(groups[i].id),
+                title: groups[i].label,
+                count: groups[i].items.length,
+                trailing: _formatTotal(groups[i].items),
+                expanded: (i == 0) != _toggled.contains(groups[i].id),
+                onToggle: () => setState(() {
+                  if (!_toggled.remove(groups[i].id)) {
+                    _toggled.add(groups[i].id);
+                  }
+                }),
+                child: Column(
+                  children: [
+                    for (final r in groups[i].items) _buildActivityCard(r),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Total paye sur un groupe, au format de la langue.
+  String _formatTotal(List<Reservation> items) {
+    final locale = Localizations.localeOf(context).languageCode == 'en'
+        ? 'en_CA'
+        : 'fr_CA';
+    final total = items.fold<double>(0, (sum, r) => sum + r.totalPrice);
+    return NumberFormat.currency(locale: locale, symbol: '\$').format(total);
   }
 
   Widget _buildActivityCard(Reservation reservation) {

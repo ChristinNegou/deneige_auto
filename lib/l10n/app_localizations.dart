@@ -230,6 +230,12 @@ abstract class AppLocalizations {
   /// **'Plus tôt'**
   String get common_earlier;
 
+  /// No description provided for @common_last7Days.
+  ///
+  /// In fr, this message translates to:
+  /// **'7 derniers jours'**
+  String get common_last7Days;
+
   /// No description provided for @common_details.
   ///
   /// In fr, this message translates to:
@@ -883,6 +889,48 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Paramètres de notification'**
   String get notifications_settings;
+
+  /// No description provided for @notifications_filterAll.
+  ///
+  /// In fr, this message translates to:
+  /// **'Toutes'**
+  String get notifications_filterAll;
+
+  /// No description provided for @notifications_filterUnread.
+  ///
+  /// In fr, this message translates to:
+  /// **'Non lues'**
+  String get notifications_filterUnread;
+
+  /// No description provided for @notifications_catReservations.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réservations'**
+  String get notifications_catReservations;
+
+  /// No description provided for @notifications_catPayments.
+  ///
+  /// In fr, this message translates to:
+  /// **'Paiements'**
+  String get notifications_catPayments;
+
+  /// No description provided for @notifications_catMessages.
+  ///
+  /// In fr, this message translates to:
+  /// **'Messages'**
+  String get notifications_catMessages;
+
+  /// No description provided for @notifications_catOther.
+  ///
+  /// In fr, this message translates to:
+  /// **'Autres'**
+  String get notifications_catOther;
+
+  /// No description provided for @notifications_emptyFilter.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien dans cette catégorie pour le moment'**
+  String get notifications_emptyFilter;
 
   /// No description provided for @reservation_myReservations.
   ///
@@ -5701,6 +5749,12 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Total'**
   String get activities_total;
+
+  /// No description provided for @activities_allVehicles.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tous les véhicules'**
+  String get activities_allVehicles;
 
   /// No description provided for @reservationSuccess_title.
   ///

@@ -75,6 +75,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get common_earlier => 'Plus tôt';
 
   @override
+  String get common_last7Days => '7 derniers jours';
+
+  @override
   String get common_details => 'Détails';
 
   @override
@@ -435,6 +438,28 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get notifications_settings => 'Paramètres de notification';
+
+  @override
+  String get notifications_filterAll => 'Toutes';
+
+  @override
+  String get notifications_filterUnread => 'Non lues';
+
+  @override
+  String get notifications_catReservations => 'Réservations';
+
+  @override
+  String get notifications_catPayments => 'Paiements';
+
+  @override
+  String get notifications_catMessages => 'Messages';
+
+  @override
+  String get notifications_catOther => 'Autres';
+
+  @override
+  String get notifications_emptyFilter =>
+      'Rien dans cette catégorie pour le moment';
 
   @override
   String get reservation_myReservations => 'Mes réservations';
@@ -3106,6 +3131,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get activities_total => 'Total';
+
+  @override
+  String get activities_allVehicles => 'Tous les véhicules';
 
   @override
   String get reservationSuccess_title => 'Réservation confirmée';

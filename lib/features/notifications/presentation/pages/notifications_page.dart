@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_illustration.dart';
+import '../../../../core/widgets/grouped_list.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/notification.dart';
 import '../../services/notification_navigation_service.dart';
 import '../bloc/notification_bloc.dart';
+import 'package:deneige_auto/core/widgets/gradient_app_bar.dart';
+import 'package:deneige_auto/core/widgets/illustration_scene.dart';
 
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
@@ -18,18 +21,69 @@ class NotificationsPage extends StatelessWidget {
 
 final _navigationService = NotificationNavigationService();
 
-class NotificationsPageContent extends StatelessWidget {
+/// Categories de la rangee de filtres.
+enum _NotifFilter { all, unread, reservations, payments, messages, other }
+
+class NotificationsPageContent extends StatefulWidget {
   const NotificationsPageContent({super.key});
+
+  @override
+  State<NotificationsPageContent> createState() =>
+      _NotificationsPageContentState();
+}
+
+class _NotificationsPageContentState extends State<NotificationsPageContent> {
+  _NotifFilter _filter = _NotifFilter.all;
+
+  /// Groupes dont l'etat ouvert/ferme differe du defaut (seul le plus
+  /// recent est ouvert par defaut).
+  final Set<String> _toggled = {};
+
+  static _NotifFilter _categoryOf(NotificationType type) {
+    switch (type) {
+      case NotificationType.reservationAssigned:
+      case NotificationType.workerEnRoute:
+      case NotificationType.workStarted:
+      case NotificationType.workCompleted:
+      case NotificationType.reservationCancelled:
+      case NotificationType.searchingWorker:
+      case NotificationType.urgentRequest:
+        return _NotifFilter.reservations;
+      case NotificationType.paymentSuccess:
+      case NotificationType.paymentFailed:
+      case NotificationType.refundProcessed:
+      case NotificationType.tipReceived:
+        return _NotifFilter.payments;
+      case NotificationType.workerMessage:
+      case NotificationType.newMessage:
+        return _NotifFilter.messages;
+      case NotificationType.weatherAlert:
+      case NotificationType.rating:
+      case NotificationType.systemNotification:
+        return _NotifFilter.other;
+    }
+  }
+
+  static bool _matches(_NotifFilter filter, AppNotification n) {
+    switch (filter) {
+      case _NotifFilter.all:
+        return true;
+      case _NotifFilter.unread:
+        return !n.isRead;
+      default:
+        return _categoryOf(n.type) == filter;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: _buildHeader(context),
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(context),
             Expanded(
               child: BlocConsumer<NotificationBloc, NotificationState>(
                 listener: (context, state) {
@@ -72,20 +126,7 @@ class NotificationsPageContent extends StatelessWidget {
                           .add(RefreshNotifications());
                     },
                     color: AppTheme.primary,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                      children: [
-                        if (state.todayNotifications.isNotEmpty) ...[
-                          _buildSectionHeader(l10n.common_today),
-                          _buildGroup(context, state.todayNotifications),
-                          const SizedBox(height: 24),
-                        ],
-                        if (state.earlierNotifications.isNotEmpty) ...[
-                          _buildSectionHeader(l10n.common_earlier),
-                          _buildGroup(context, state.earlierNotifications),
-                        ],
-                      ],
-                    ),
+                    child: _buildList(context, l10n, state.notifications),
                   );
                 },
               ),
@@ -96,35 +137,28 @@ class NotificationsPageContent extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  PreferredSizeWidget _buildHeader(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          const SizedBox(width: 4),
-          Text(l10n.notifications_title, style: AppTheme.headlineMedium),
-          const Spacer(),
-          BlocBuilder<NotificationBloc, NotificationState>(
-            builder: (context, state) {
-              if (state.unreadCount == 0) return const SizedBox.shrink();
-              return TextButton.icon(
-                onPressed: () {
-                  context
-                      .read<NotificationBloc>()
-                      .add(MarkAllNotificationsAsRead());
-                },
-                icon: const Icon(Icons.done_all_rounded, size: 18),
-                label: Text(l10n.notifications_readAll),
-              );
-            },
-          ),
-        ],
-      ),
+    return GradientAppBar(
+      title: l10n.notifications_title,
+      image: PromoImages.bell,
+      colors: PromoGradients.violet,
+      actions: [
+        BlocBuilder<NotificationBloc, NotificationState>(
+          builder: (context, state) {
+            if (state.unreadCount == 0) return const SizedBox.shrink();
+            return TextButton.icon(
+              onPressed: () {
+                context
+                    .read<NotificationBloc>()
+                    .add(MarkAllNotificationsAsRead());
+              },
+              icon: const Icon(Icons.done_all_rounded, size: 18),
+              label: Text(l10n.notifications_readAll),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -136,10 +170,83 @@ class NotificationsPageContent extends StatelessWidget {
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(title, style: AppTheme.labelMedium),
+  /// Filtres par categorie, puis les notifications rangees par periode :
+  /// la plus recente ouverte, les autres repliees.
+  Widget _buildList(
+      BuildContext context, AppLocalizations l10n, List<AppNotification> all) {
+    int countOf(_NotifFilter f) => all.where((n) => _matches(f, n)).length;
+    final labels = {
+      _NotifFilter.all: (l10n.notifications_filterAll, null),
+      _NotifFilter.unread: (
+        l10n.notifications_filterUnread,
+        Icons.mark_email_unread_outlined
+      ),
+      _NotifFilter.reservations: (
+        l10n.notifications_catReservations,
+        Icons.event_note_rounded
+      ),
+      _NotifFilter.payments: (
+        l10n.notifications_catPayments,
+        Icons.credit_card_rounded
+      ),
+      _NotifFilter.messages: (
+        l10n.notifications_catMessages,
+        Icons.chat_bubble_outline_rounded
+      ),
+      _NotifFilter.other: (l10n.notifications_catOther, Icons.more_horiz),
+    };
+    // Une categorie vide n'est pas proposee (sauf la categorie choisie)
+    final options = [
+      for (final f in _NotifFilter.values)
+        if (f == _NotifFilter.all || f == _filter || countOf(f) > 0)
+          FilterOption(f, labels[f]!.$1,
+              icon: labels[f]!.$2, count: countOf(f)),
+    ];
+
+    final visible = all.where((n) => _matches(_filter, n)).toList();
+    final groups =
+        groupByPeriod<AppNotification>(context, visible, (n) => n.createdAt);
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        FilterChipsBar<_NotifFilter>(
+          options: options,
+          selected: _filter,
+          onSelected: (f) => setState(() {
+            _filter = f;
+            _toggled.clear();
+          }),
+        ),
+        const SizedBox(height: 4),
+        if (groups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 48, 24, 0),
+            child: Text(
+              l10n.notifications_emptyFilter,
+              textAlign: TextAlign.center,
+              style:
+                  AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
+            ),
+          ),
+        for (var i = 0; i < groups.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: CollapsibleSection(
+              key: ValueKey(groups[i].id),
+              title: groups[i].label,
+              count: groups[i].items.length,
+              highlight: groups[i].items.where((n) => !n.isRead).length,
+              expanded: (i == 0) != _toggled.contains(groups[i].id),
+              onToggle: () => setState(() {
+                if (!_toggled.remove(groups[i].id)) {
+                  _toggled.add(groups[i].id);
+                }
+              }),
+              child: _buildGroup(context, groups[i].items),
+            ),
+          ),
+      ],
     );
   }
 
